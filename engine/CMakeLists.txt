@@ -2,11 +2,16 @@ cmake_minimum_required(VERSION 3.25)
 
 project(SingularityLib VERSION 0.0.1 LANGUAGES CXX)
 
-set(LIBRARY_SOURCES src/singularity.cpp)
+option(SINGULARITY_ENABLE_OPENGL "Enable OpenGL backend" OFF)
+option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" OFF)
+
+set(LIBRARY_SOURCES src/graphics/window.cpp)
+set(LIBRARY_OPENGL_SOURCES)
+set(LIBRARY_VULKAN_SOURCES)
 
 include(GenerateExportHeader)
 
-add_library(SingularityLib ${LIBRARY_SOURCES})
+add_library(SingularityLib SHARED ${LIBRARY_SOURCES})
 
 generate_export_header(SingularityLib
     EXPORT_MACRO_NAME SINGULARITY_EXPORT
@@ -21,3 +26,42 @@ set_target_properties(SingularityLib PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
 )
+
+include(FetchContent)
+
+FetchContent_Declare(
+    SDL
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL
+    GIT_TAG release-3.4.20
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(SDL)
+
+FetchContent_Declare(
+    glad
+    GIT_REPOSITORY https://github.com/dav1dde/glad
+    GIT_TAG glad2
+    GIT_SHALLOW TRUE
+    SOURCE_SUBDIR cmake
+)
+FetchContent_MakeAvailable(glad)
+
+if(SINGULARITY_ENABLE_OPENGL)
+    message("OpenGL enabled to compile")
+    target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_OPENGL)
+    glad_add_library(glad_gl_46 STATIC REPRODUCIBLE LOADER API gl:core=4.6)
+    target_link_libraries(SingularityLib PUBLIC glad_gl_46)
+else()
+    message("OpenGL disabled to compile")
+endif()
+
+if(SINGULARITY_ENABLE_VULKAN)
+    message("Vulkan enabled to compile")
+    find_package(Vulkan REQUIRED)
+    target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_VULKAN)
+    target_link_libraries(SingularityLib PUBLIC Vulkan::Vulkan)
+else()
+    message("Vulkan disabled to compile")
+endif()
+
+target_link_libraries(SingularityLib PRIVATE SDL3::SDL3)
