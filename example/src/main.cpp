@@ -18,7 +18,7 @@ int main()
 
         if(!window.IsMinimized())
         {
-            // Renderer...
+            window.Update();
         }
     }
 

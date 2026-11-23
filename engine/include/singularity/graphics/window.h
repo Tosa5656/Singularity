@@ -5,11 +5,13 @@
 #include <functional>
 #include <memory>
 
+#include "opengl/opengl.h"
+#include "vulkan/vulkan.h"
 #include <singularitylib_export.h>
 
 namespace Singularity
 {
-    enum SINGULARITY_EXPORT GraphicsAPI
+    enum class GraphicsAPI
     {
         None,
         Vulkan,
@@ -46,10 +48,13 @@ namespace Singularity
         Window& operator=(Window&&) noexcept;
 
         void PollEvents();
+        void Update();
         
         uint32_t GetWidth() const;
         uint32_t GetHeight() const;
         void GetPixelSize(uint32_t& outWidth, uint32_t& outHeight) const;
+        GraphicsAPI GetGraphicsAPI() const;
+        std::string GetTitle() const;
 
         bool ShouldClose() const { return m_shouldClose; }
         bool IsMinimized() const { return m_minimized; }
@@ -65,6 +70,8 @@ namespace Singularity
 
         bool m_shouldClose = false;
         bool m_minimized = false;
+        GraphicsAPI m_api = GraphicsAPI::None;
+        std::unique_ptr<RenderPipeline> m_pipeline;
         EventCallbackFunction m_eventCallback;
     };
 }

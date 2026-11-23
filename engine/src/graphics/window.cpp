@@ -58,11 +58,32 @@ namespace Singularity
             throw std::runtime_error(std::string("Failed to create SDL3 window: ") + SDL_GetError());
         }
 
+        switch (properties.api)
+        {
+            case GraphicsAPI::Vulkan:
+                m_pipeline = std::make_unique<Vulkan::VulkanRenderPipeline>();
+                m_pipeline->Init(this);
+                break;
+            case GraphicsAPI::OpenGL:
+                m_pipeline = std::make_unique<OpenGL::OpenGLRenderPipeline>();
+                m_pipeline->Init(this);
+                break;
+            case GraphicsAPI::None:
+                m_pipeline = std::make_unique<NoneRenderPipeline>();
+                m_pipeline->Init(this);
+                break;
+        }
+
         ++s_SDLWindowCount;
     }
 
     Window::~Window()
     {
+        if (m_pipeline)
+        {
+            m_pipeline->Destroy();
+        }
+
         if (m_impl && m_impl->handle)
         {
             SDL_DestroyWindow(m_impl->handle);
@@ -113,6 +134,11 @@ namespace Singularity
         }
     }
 
+    void Window::Update()
+    {
+        m_pipeline->Draw();
+    }
+
     uint32_t Window::GetWidth() const { return m_impl->properties.width; }
     uint32_t Window::GetHeight() const { return m_impl->properties.height; }
 
@@ -123,6 +149,10 @@ namespace Singularity
         outWidth = static_cast<uint32_t>(w);
         outHeight = static_cast<uint32_t>(h);
     }
+
+    std::string Window::GetTitle() const { return m_impl->properties.title; }
+
+    GraphicsAPI Window::GetGraphicsAPI() const { return m_impl->properties.api; }
 
     void Window::SetTitle(const std::string& title)
     {

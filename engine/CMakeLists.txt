@@ -1,13 +1,13 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SingularityLib VERSION 0.0.1 LANGUAGES CXX)
+project(SingularityLib VERSION 0.0.1 LANGUAGES C CXX)
 
-option(SINGULARITY_ENABLE_OPENGL "Enable OpenGL backend" OFF)
-option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" OFF)
+option(SINGULARITY_ENABLE_OPENGL "Enable OpenGL backend" ON)
+option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
 
 set(LIBRARY_SOURCES src/graphics/window.cpp)
-set(LIBRARY_OPENGL_SOURCES)
-set(LIBRARY_VULKAN_SOURCES)
+set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp)
+set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vulkan.cpp)
 
 include(GenerateExportHeader)
 
@@ -50,6 +50,7 @@ if(SINGULARITY_ENABLE_OPENGL)
     message("OpenGL enabled to compile")
     target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_OPENGL)
     glad_add_library(glad_gl_46 STATIC REPRODUCIBLE LOADER API gl:core=4.6)
+    target_sources(SingularityLib PRIVATE ${LIBRARY_OPENGL_SOURCES})
     target_link_libraries(SingularityLib PUBLIC glad_gl_46)
 else()
     message("OpenGL disabled to compile")
@@ -59,9 +60,11 @@ if(SINGULARITY_ENABLE_VULKAN)
     message("Vulkan enabled to compile")
     find_package(Vulkan REQUIRED)
     target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_VULKAN)
+    target_sources(SingularityLib PRIVATE ${LIBRARY_VULKAN_SOURCES})
     target_link_libraries(SingularityLib PUBLIC Vulkan::Vulkan)
 else()
     message("Vulkan disabled to compile")
 endif()
 
 target_link_libraries(SingularityLib PRIVATE SDL3::SDL3)
+
