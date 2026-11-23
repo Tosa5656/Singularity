@@ -6,7 +6,7 @@ int main()
     properties.title = "Example Game(Singularity)";
     properties.width = 1280;
     properties.height = 720;
-    properties.api = Singularity::GraphicsAPI::Vulkan;
+    properties.api = Singularity::GraphicsAPI::OpenGL;
     properties.resizable = true;
     properties.hight_dpi = true;
 
