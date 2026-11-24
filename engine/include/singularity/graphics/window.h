@@ -4,10 +4,13 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <unordered_map>
 
 #include "opengl/opengl.h"
 #include "vulkan/vulkan.h"
 #include <singularitylib_export.h>
+
+#include "SDL3/SDL_events.h"
 
 namespace Singularity
 {
@@ -34,6 +37,8 @@ namespace Singularity
         void* DisplayHandle = nullptr;
     };
 
+    class SdlVideoLifetime;
+
     class SINGULARITY_EXPORT Window
     {
     public:
@@ -47,7 +52,7 @@ namespace Singularity
         Window(Window&&) noexcept;
         Window& operator=(Window&&) noexcept;
 
-        void PollEvents();
+        void HandleEvent(SDL_Event* event);
         void Update();
         
         uint32_t GetWidth() const;
@@ -67,11 +72,50 @@ namespace Singularity
     private:
         struct Impl;
         std::unique_ptr<Impl> m_impl;
+        std::unique_ptr<SdlVideoLifetime> m_sdlLifetime;
 
         bool m_shouldClose = false;
         bool m_minimized = false;
         GraphicsAPI m_api = GraphicsAPI::None;
         std::unique_ptr<RenderPipeline> m_pipeline;
         EventCallbackFunction m_eventCallback;
+    };
+
+    struct SINGULARITY_EXPORT Version
+    {
+        uint32_t major = 0;
+        uint32_t minor = 0;
+        uint32_t patch = 1;
+    };
+
+    struct SINGULARITY_EXPORT ApplicationProperties
+    {
+        std::string title = "Singularity Engine";
+        Version version;
+    };
+
+    class SINGULARITY_EXPORT Application
+    {
+    public:
+        explicit Application(const ApplicationProperties& properties = ApplicationProperties());
+        ~Application();
+
+        Application(const Application&) = delete;
+        Application& operator=(const Application&) = delete;
+        Application(Application&&) noexcept;
+        Application& operator=(Application&&) noexcept;
+
+        Window* CreateWindow(const WindowProperties& properties = WindowProperties());
+        void DestroyWindow(Window* window);
+
+        bool IsRunning() const { return m_isRunning; }
+
+        void PollEvents();
+        void Destroy();
+    private:
+        static std::unordered_map<SDL_WindowID, Window*> s_windows;
+
+        ApplicationProperties m_appProperties;
+        bool m_isRunning = false;
     };
 }

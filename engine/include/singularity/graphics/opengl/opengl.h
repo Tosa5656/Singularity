@@ -22,6 +22,8 @@ namespace Singularity
             void Init(Window* window) override;
             void Draw() override;
             void Destroy() override;
+        private:
+            void* m_context = nullptr;
         };
     }
 }

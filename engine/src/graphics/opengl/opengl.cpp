@@ -1,70 +1,78 @@
 #include "singularity/graphics/opengl/opengl.h"
 #include "singularity/graphics/window.h"
 #include <SDL3/SDL.h>
+#include <stdexcept>
 
 namespace Singularity
 {
     namespace OpenGL
     {
-        OpenGLRenderPipeline::OpenGLRenderPipeline()
-        {
-
-        }
+        OpenGLRenderPipeline::OpenGLRenderPipeline() = default;
 
         OpenGLRenderPipeline::~OpenGLRenderPipeline()
         {
-
+            Destroy();
         }
 
         void OpenGLRenderPipeline::Init(Window* window)
         {
             m_window = window;
-            SDL_Window* sdlWindow = static_cast<SDL_Window *>(window->GetBackendHandle());
+            SDL_Window* sdlWindow = static_cast<SDL_Window*>(window->GetBackendHandle());
 
             SDL_GLContext context = SDL_GL_CreateContext(sdlWindow);
             if (!context)
-            {
-                fprintf(stderr, "SDL_GL_CreateContext failed: %s\n", SDL_GetError());
-                SDL_DestroyWindow(sdlWindow);
-                SDL_Quit();
-                return;
-            }
+                throw std::runtime_error(std::string("Failed to created OpenGL context with SDL: ") + SDL_GetError());
+
+            m_context = context;
 
             if (!SDL_GL_MakeCurrent(sdlWindow, context))
             {
-                fprintf(stderr, "SDL_GL_MakeCurrent failed: %s\n", SDL_GetError());
+                std::string error = SDL_GetError();
                 SDL_GL_DestroyContext(context);
-                SDL_DestroyWindow(sdlWindow);
-                SDL_Quit();
-                return;
+                m_context = nullptr;
+                throw std::runtime_error(std::string("Failed to make OpenGL context with SDL: ") + error);
             }
 
-            int version = gladLoadGL((GLADloadfunc)SDL_GL_GetProcAddress);
+            int version = gladLoadGL(reinterpret_cast<GLADloadfunc>(SDL_GL_GetProcAddress));
             if (!version)
             {
-                fprintf(stderr, "Failed to initialize GLAD\n");
                 SDL_GL_DestroyContext(context);
-                SDL_DestroyWindow(sdlWindow);
-                SDL_Quit();
-                return;
+                m_context = nullptr;
+                throw std::runtime_error("Failed to initialize GLAD!");
             }
 
-            printf("Loaded OpenGL %d.%d\n", GLAD_VERSION_MAJOR(version), GLAD_VERSION_MINOR(version));
-
+            std::cout << "Loaded OpenGL v" << GLAD_VERSION_MAJOR(version) << "." << GLAD_VERSION_MINOR(version) << std::endl;
             SDL_GL_SetSwapInterval(1);
         }
 
         void OpenGLRenderPipeline::Draw()
         {
+            if (!m_context || !m_window)
+                return;
+
+            SDL_Window* sdlWindow = static_cast<SDL_Window*>(m_window->GetBackendHandle());
+
+            if (!SDL_GL_MakeCurrent(sdlWindow, static_cast<SDL_GLContext>(m_context)))
+            {
+                std::string error = SDL_GetError();
+                throw std::runtime_error(std::string("Failed to make OpenGL context with SDL: ") + error);
+            }
+
             glClearColor(0.15f, 0.2f, 0.3f, 1.0f);
             glClear(GL_COLOR_BUFFER_BIT);
 
-            SDL_GL_SwapWindow(static_cast<SDL_Window *>(m_window->GetBackendHandle()));
+            SDL_GL_SwapWindow(sdlWindow);
         }
 
         void OpenGLRenderPipeline::Destroy()
         {
-
+            if (m_context)
+            {
+                SDL_GL_MakeCurrent(nullptr, nullptr);
+                SDL_GL_DestroyContext(static_cast<SDL_GLContext>(m_context));
+                m_context = nullptr;
+            }
+            m_window = nullptr;
         }
     }
 }

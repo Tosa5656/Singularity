@@ -66,5 +66,4 @@ else()
     message("Vulkan disabled to compile")
 endif()
 
-target_link_libraries(SingularityLib PRIVATE SDL3::SDL3)
-
+target_link_libraries(SingularityLib PUBLIC SDL3::SDL3)

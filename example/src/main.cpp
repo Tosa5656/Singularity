@@ -2,6 +2,12 @@
 
 int main()
 {
+    Singularity::ApplicationProperties applicationProperties;
+    applicationProperties.title = "Example Game";
+    applicationProperties.version = Singularity::Version(0, 0, 1);
+
+    Singularity::Application application(applicationProperties);
+
     Singularity::WindowProperties properties;
     properties.title = "Example Game(Singularity)";
     properties.width = 1280;
@@ -10,17 +16,21 @@ int main()
     properties.resizable = true;
     properties.hight_dpi = true;
 
-    Singularity::Window window(properties);
+    Singularity::Window* window = application.CreateWindow(properties);
+    Singularity::Window* window2 = application.CreateWindow(properties);
 
-    while(!window.ShouldClose())
+    while (application.IsRunning())
     {
-        window.PollEvents();
+        application.PollEvents();
 
-        if(!window.IsMinimized())
-        {
-            window.Update();
-        }
+        if (!window->IsMinimized())
+            window->Update();
+
+        if (!window2->IsMinimized())
+            window2->Update();
     }
+
+    application.Destroy();
 
     return 0;
 }

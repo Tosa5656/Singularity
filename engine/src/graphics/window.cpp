@@ -1,12 +1,40 @@
 #include "singularity/graphics/window.h"
 
 #include <SDL3/SDL.h>
-#include <stdexcept>
+#include <atomic>
 #include <iostream>
+#include <stdexcept>
 
 namespace Singularity
 {
-    static uint32_t s_SDLWindowCount = 0;
+    static std::atomic<uint32_t> s_SDLWindowCount{0};
+
+    class SdlVideoLifetime
+    {
+    public:
+        SdlVideoLifetime()
+        {
+            if (s_SDLWindowCount.fetch_add(1) == 0)
+            {
+                if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+                {
+                    s_SDLWindowCount.fetch_sub(1);
+                    throw std::runtime_error(std::string("Failed to initialize SDL3 video: ") + SDL_GetError());
+                }
+            }
+        }
+
+        ~SdlVideoLifetime()
+        {
+            if (s_SDLWindowCount.fetch_sub(1) == 1)
+                SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        }
+
+        SdlVideoLifetime(const SdlVideoLifetime&) = delete;
+        SdlVideoLifetime& operator=(const SdlVideoLifetime&) = delete;
+    };
+
+    std::unordered_map<SDL_WindowID, Window*> Application::s_windows;
 
     struct Window::Impl
     {
@@ -14,17 +42,40 @@ namespace Singularity
         WindowProperties properties;
     };
 
-    Window::Window(const WindowProperties& properties) : m_impl(std::make_unique<Impl>()) 
+    static bool TryGetEventWindowID(const SDL_Event& event, SDL_WindowID& outID)
+    {
+        if (event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST)
+        {
+            outID = event.window.windowID;
+            return true;
+        }
+
+        switch (event.type)
+        {
+            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_UP:
+                outID = event.key.windowID;
+                return true;
+            case SDL_EVENT_MOUSE_MOTION:
+                outID = event.motion.windowID;
+                return true;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+                outID = event.button.windowID;
+                return true;
+            case SDL_EVENT_MOUSE_WHEEL:
+                outID = event.wheel.windowID;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    Window::Window(const WindowProperties& properties)
+        : m_impl(std::make_unique<Impl>()),
+          m_sdlLifetime(std::make_unique<SdlVideoLifetime>())
     {
         m_impl->properties = properties;
-
-        if (s_SDLWindowCount == 0)
-        {
-            if (!SDL_Init(SDL_INIT_VIDEO))
-            {
-                throw std::runtime_error(std::string("Failed to initialize SDL3: ") + SDL_GetError());
-            }
-        }
 
         SDL_WindowFlags flags = 0;
         if (properties.resizable) flags |= SDL_WINDOW_RESIZABLE;
@@ -58,85 +109,138 @@ namespace Singularity
             throw std::runtime_error(std::string("Failed to create SDL3 window: ") + SDL_GetError());
         }
 
-        switch (properties.api)
+        try
         {
-            case GraphicsAPI::Vulkan:
-                m_pipeline = std::make_unique<Vulkan::VulkanRenderPipeline>();
-                m_pipeline->Init(this);
-                break;
-            case GraphicsAPI::OpenGL:
-                m_pipeline = std::make_unique<OpenGL::OpenGLRenderPipeline>();
-                m_pipeline->Init(this);
-                break;
-            case GraphicsAPI::None:
-                m_pipeline = std::make_unique<NoneRenderPipeline>();
-                m_pipeline->Init(this);
-                break;
+            switch (properties.api)
+            {
+                case GraphicsAPI::Vulkan:
+                    m_pipeline = std::make_unique<Vulkan::VulkanRenderPipeline>();
+                    m_pipeline->Init(this);
+                    break;
+                case GraphicsAPI::OpenGL:
+                    m_pipeline = std::make_unique<OpenGL::OpenGLRenderPipeline>();
+                    m_pipeline->Init(this);
+                    break;
+                case GraphicsAPI::None:
+                    m_pipeline = std::make_unique<NoneRenderPipeline>();
+                    m_pipeline->Init(this);
+                    break;
+            }
         }
-
-        ++s_SDLWindowCount;
+        catch (...)
+        {
+            SDL_DestroyWindow(m_impl->handle);
+            m_impl->handle = nullptr;
+            throw;
+        }
     }
 
     Window::~Window()
     {
         if (m_pipeline)
+            m_pipeline->Destroy();
+
+        if (m_impl && m_impl->handle)
+        {
+            SDL_DestroyWindow(m_impl->handle);
+            m_impl->handle = nullptr;
+        }
+        // m_sdlLifetime releases SDL_INIT_VIDEO when the last window is gone.
+    }
+
+    Window::Window(Window&& other) noexcept
+        : m_impl(std::move(other.m_impl)),
+          m_sdlLifetime(std::move(other.m_sdlLifetime)),
+          m_shouldClose(other.m_shouldClose),
+          m_minimized(other.m_minimized),
+          m_api(other.m_api),
+          m_pipeline(std::move(other.m_pipeline)),
+          m_eventCallback(std::move(other.m_eventCallback))
+    {
+        other.m_shouldClose = false;
+        other.m_minimized = false;
+        other.m_api = GraphicsAPI::None;
+    }
+
+    Window& Window::operator=(Window&& other) noexcept
+    {
+        if (this == &other)
+            return *this;
+
+        if (m_pipeline)
         {
             m_pipeline->Destroy();
+            m_pipeline.reset();
         }
 
         if (m_impl && m_impl->handle)
         {
             SDL_DestroyWindow(m_impl->handle);
-            --s_SDLWindowCount;
-
-            if (s_SDLWindowCount == 0)
-            {
-                SDL_QuitSubSystem(SDL_INIT_VIDEO);
-                SDL_Quit();
-            }
+            m_impl->handle = nullptr;
         }
+
+        m_impl.reset();
+        m_sdlLifetime.reset();
+
+        m_impl = std::move(other.m_impl);
+        m_sdlLifetime = std::move(other.m_sdlLifetime);
+        m_shouldClose = other.m_shouldClose;
+        m_minimized = other.m_minimized;
+        m_api = other.m_api;
+        m_pipeline = std::move(other.m_pipeline);
+        m_eventCallback = std::move(other.m_eventCallback);
+
+        other.m_shouldClose = false;
+        other.m_minimized = false;
+        other.m_api = GraphicsAPI::None;
+        return *this;
     }
 
-    Window::Window(Window&&) noexcept = default;
-    Window& Window::operator=(Window&&) noexcept = default;
-
-    void Window::PollEvents()
+    void Window::HandleEvent(SDL_Event* event)
     {
-        SDL_Event event;
-        while (SDL_PollEvent(&event))
-        {
-            if (m_eventCallback)
-                m_eventCallback(&event);
+        if (!event || !m_impl || !m_impl->handle)
+            return;
 
-            if (event.type == SDL_EVENT_QUIT)
-            {
+        if (m_eventCallback)
+            m_eventCallback(event);
+
+        if (event->type == SDL_EVENT_QUIT)
+        {
+            m_shouldClose = true;
+            return;
+        }
+
+        SDL_WindowID windowID{};
+        if (!TryGetEventWindowID(*event, windowID))
+            return;
+
+        if (windowID != SDL_GetWindowID(m_impl->handle))
+            return;
+
+        switch (event->type)
+        {
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
                 m_shouldClose = true;
-            } 
-            else if (event.window.windowID == SDL_GetWindowID(m_impl->handle))
-            {
-                switch (event.type)
-                {
-                    case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                        m_shouldClose = true;
-                        break;
-                    case SDL_EVENT_WINDOW_MINIMIZED:
-                        m_minimized = true;
-                        break;
-                    case SDL_EVENT_WINDOW_RESTORED:
-                        m_minimized = false;
-                        break;
-                    case SDL_EVENT_WINDOW_RESIZED:
-                        m_impl->properties.width = static_cast<uint32_t>(event.window.data1);
-                        m_impl->properties.height = static_cast<uint32_t>(event.window.data2);
-                        break;
-                }
-            }
+                break;
+            case SDL_EVENT_WINDOW_MINIMIZED:
+                m_minimized = true;
+                break;
+            case SDL_EVENT_WINDOW_RESTORED:
+                m_minimized = false;
+                break;
+            case SDL_EVENT_WINDOW_RESIZED:
+                m_impl->properties.width = static_cast<uint32_t>(event->window.data1);
+                m_impl->properties.height = static_cast<uint32_t>(event->window.data2);
+                break;
+            default:
+                break;
         }
     }
 
     void Window::Update()
     {
-        m_pipeline->Draw();
+        if (m_pipeline)
+            m_pipeline->Draw();
     }
 
     uint32_t Window::GetWidth() const { return m_impl->properties.width; }
@@ -189,5 +293,76 @@ namespace Singularity
     #endif
 
         return native;
+    }
+
+    Application::Application(const ApplicationProperties& properties)
+    {
+        m_appProperties = properties;
+        m_isRunning = true;
+    }
+
+    Application::~Application()
+    {
+        Destroy();
+    }
+
+    Application::Application(Application&&) noexcept = default;
+    Application& Application::operator=(Application&&) noexcept = default;
+
+    Window* Application::CreateWindow(const WindowProperties& properties)
+    {
+        Window* window = new Window(properties);
+        SDL_WindowID id = SDL_GetWindowID(static_cast<SDL_Window*>(window->GetBackendHandle()));
+        s_windows[id] = window;
+        m_isRunning = true;
+        return window;
+    }
+
+    void Application::DestroyWindow(Window* window)
+    {
+        if (!window)
+            return;
+
+        auto id = SDL_GetWindowID(static_cast<SDL_Window*>(window->GetBackendHandle()));
+        s_windows.erase(id);
+        delete window;
+
+        if (s_windows.empty())
+            m_isRunning = false;
+    }
+
+    void Application::PollEvents()
+    {
+        SDL_Event event;
+        while (SDL_PollEvent(&event))
+        {
+            if (event.type == SDL_EVENT_QUIT)
+            {
+                for (auto& [id, window] : s_windows)
+                    window->HandleEvent(&event);
+
+                Destroy();
+                return;
+            }
+
+            SDL_WindowID windowID{};
+            if (!TryGetEventWindowID(event, windowID))
+                continue;
+
+            auto it = s_windows.find(windowID);
+            if (it == s_windows.end())
+                continue;
+
+            it->second->HandleEvent(&event);
+
+            if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+                DestroyWindow(it->second);
+        }
+    }
+
+    void Application::Destroy()
+    {
+        while (!s_windows.empty())
+            DestroyWindow(s_windows.begin()->second);
     }
 }
