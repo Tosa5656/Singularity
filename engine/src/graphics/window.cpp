@@ -71,9 +71,13 @@ namespace Singularity
         }
     }
 
-    Window::Window(const WindowProperties& properties)
+    Window::Window(const WindowProperties& properties,
+                   ApplicationProperties* applicationProperties,
+                   void* backendContext)
         : m_impl(std::make_unique<Impl>()),
-          m_sdlLifetime(std::make_unique<SdlVideoLifetime>())
+          m_sdlLifetime(std::make_unique<SdlVideoLifetime>()),
+          m_applicationProperties(applicationProperties),
+          m_backendContext(backendContext)
     {
         m_impl->properties = properties;
 
@@ -83,9 +87,15 @@ namespace Singularity
 
         switch (properties.api)
         {
+#ifdef SINGULARITY_ENABLE_VULKAN
             case GraphicsAPI::Vulkan:
                 flags |= SDL_WINDOW_VULKAN;
                 break;
+#else
+            case GraphicsAPI::Vulkan:
+                break;
+#endif
+#ifdef SINGULARITY_ENABLE_OPENGL
             case GraphicsAPI::OpenGL:
                 flags |= SDL_WINDOW_OPENGL;
 
@@ -93,6 +103,10 @@ namespace Singularity
                 SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 6);
                 SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
                 break;
+#else
+            case GraphicsAPI::OpenGL:
+                break;
+#endif
             case GraphicsAPI::None:
                 break;
         }
@@ -113,17 +127,31 @@ namespace Singularity
         {
             switch (properties.api)
             {
+#ifdef SINGULARITY_ENABLE_VULKAN
                 case GraphicsAPI::Vulkan:
-                    m_pipeline = std::make_unique<Vulkan::VulkanRenderPipeline>();
-                    m_pipeline->Init(this);
+                {
+                    auto vulkanPipeline = std::make_unique<Vulkan::VulkanRenderPipeline>();
+                    vulkanPipeline->SetInstance(static_cast<Vulkan::Instance*>(m_backendContext));
+                    m_pipeline = std::move(vulkanPipeline);
+                    m_pipeline->Init(m_applicationProperties, this);
                     break;
+                }
+#else
+                case GraphicsAPI::Vulkan:
+                    throw std::runtime_error("Vulkan backend is disabled in this build");
+#endif
+#ifdef SINGULARITY_ENABLE_OPENGL
                 case GraphicsAPI::OpenGL:
                     m_pipeline = std::make_unique<OpenGL::OpenGLRenderPipeline>();
-                    m_pipeline->Init(this);
+                    m_pipeline->Init(m_applicationProperties, this);
                     break;
+#else
+                case GraphicsAPI::OpenGL:
+                    throw std::runtime_error("OpenGL backend is disabled in this build");
+#endif
                 case GraphicsAPI::None:
                     m_pipeline = std::make_unique<NoneRenderPipeline>();
-                    m_pipeline->Init(this);
+                    m_pipeline->Init(m_applicationProperties, this);
                     break;
             }
         }
@@ -145,7 +173,6 @@ namespace Singularity
             SDL_DestroyWindow(m_impl->handle);
             m_impl->handle = nullptr;
         }
-        // m_sdlLifetime releases SDL_INIT_VIDEO when the last window is gone.
     }
 
     Window::Window(Window&& other) noexcept
@@ -154,6 +181,8 @@ namespace Singularity
           m_shouldClose(other.m_shouldClose),
           m_minimized(other.m_minimized),
           m_api(other.m_api),
+          m_applicationProperties(other.m_applicationProperties),
+          m_backendContext(other.m_backendContext),
           m_pipeline(std::move(other.m_pipeline)),
           m_eventCallback(std::move(other.m_eventCallback))
     {
@@ -187,6 +216,8 @@ namespace Singularity
         m_shouldClose = other.m_shouldClose;
         m_minimized = other.m_minimized;
         m_api = other.m_api;
+        m_applicationProperties = other.m_applicationProperties;
+        m_backendContext = other.m_backendContext;
         m_pipeline = std::move(other.m_pipeline);
         m_eventCallback = std::move(other.m_eventCallback);
 
@@ -296,8 +327,9 @@ namespace Singularity
     }
 
     Application::Application(const ApplicationProperties& properties)
+        : m_appProperties(properties),
+          m_sdlLifetime(std::make_unique<SdlVideoLifetime>())
     {
-        m_appProperties = properties;
         m_isRunning = true;
     }
 
@@ -309,9 +341,30 @@ namespace Singularity
     Application::Application(Application&&) noexcept = default;
     Application& Application::operator=(Application&&) noexcept = default;
 
+    void Application::EnsureVulkanInstance(const WindowProperties& properties)
+    {
+#ifdef SINGULARITY_ENABLE_VULKAN
+        if (properties.api != GraphicsAPI::Vulkan || m_vulkanInstance)
+            return;
+
+        Vulkan::VulkanRenderPipeline::LoadLibrary();
+        m_vulkanInstance = Vulkan::VulkanRenderPipeline::CreateInstance(m_appProperties);
+#else
+        if (properties.api == GraphicsAPI::Vulkan)
+            throw std::runtime_error("Vulkan backend is disabled in this build");
+#endif
+    }
+
     Window* Application::CreateWindow(const WindowProperties& properties)
     {
-        Window* window = new Window(properties);
+        EnsureVulkanInstance(properties);
+
+#ifdef SINGULARITY_ENABLE_VULKAN
+        void* backendContext = m_vulkanInstance.get();
+#else
+        void* backendContext = nullptr;
+#endif
+        Window* window = new Window(properties, &m_appProperties, backendContext);
         SDL_WindowID id = SDL_GetWindowID(static_cast<SDL_Window*>(window->GetBackendHandle()));
         s_windows[id] = window;
         m_isRunning = true;
@@ -364,5 +417,10 @@ namespace Singularity
     {
         while (!s_windows.empty())
             DestroyWindow(s_windows.begin()->second);
+
+#ifdef SINGULARITY_ENABLE_VULKAN
+        m_vulkanInstance.reset();
+#endif
+        m_isRunning = false;
     }
 }

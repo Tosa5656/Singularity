@@ -7,7 +7,7 @@ option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
 
 set(LIBRARY_SOURCES src/graphics/window.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp)
-set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vulkan.cpp)
+set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vulkan.cpp src/graphics/vulkan/instance.cpp)
 
 include(GenerateExportHeader)
 
@@ -59,9 +59,19 @@ endif()
 if(SINGULARITY_ENABLE_VULKAN)
     message("Vulkan enabled to compile")
     find_package(Vulkan REQUIRED)
-    target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_VULKAN)
+
+    FetchContent_Declare(
+            volk
+            GIT_REPOSITORY https://github.com/zeux/volk
+            GIT_TAG master
+            GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(volk)
+
+    target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_VULKAN VK_NO_PROTOTYPES)
     target_sources(SingularityLib PRIVATE ${LIBRARY_VULKAN_SOURCES})
-    target_link_libraries(SingularityLib PUBLIC Vulkan::Vulkan)
+
+    target_link_libraries(SingularityLib PUBLIC volk Vulkan::Vulkan)
 else()
     message("Vulkan disabled to compile")
 endif()

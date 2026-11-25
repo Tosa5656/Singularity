@@ -4,13 +4,21 @@
 #error "Vulkan not enabled in CMake!"
 #endif
 
+#include <memory>
+
+#include <volk.h>
+
 #include "../render.h"
+#include "instance.h"
 #include <singularitylib_export.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
 #include <vulkan/vulkan_raii.hpp>
 #include <iostream>
 
 namespace Singularity
 {
+    struct ApplicationProperties;
     namespace Vulkan
     {
         class SINGULARITY_EXPORT VulkanRenderPipeline : public Singularity::RenderPipeline
@@ -19,9 +27,17 @@ namespace Singularity
             VulkanRenderPipeline();
             ~VulkanRenderPipeline();
 
-            void Init(Window* window) override;
+            static void LoadLibrary();
+            static std::unique_ptr<Instance> CreateInstance(const ApplicationProperties& application_properties);
+
+            void SetInstance(Instance* instance) { m_instance = instance; }
+            Instance* GetInstance() const { return m_instance; }
+
+            void Init(ApplicationProperties* application_properties, Window* window) override;
             void Draw() override;
             void Destroy() override;
+        private:
+            Instance* m_instance = nullptr;
         };
     }
 }

@@ -14,9 +14,10 @@ namespace Singularity
             Destroy();
         }
 
-        void OpenGLRenderPipeline::Init(Window* window)
+        void OpenGLRenderPipeline::Init(ApplicationProperties* application_properties, Window* window)
         {
-            m_window = window;
+            RenderPipeline::Init(application_properties, window);
+
             SDL_Window* sdlWindow = static_cast<SDL_Window*>(window->GetBackendHandle());
 
             SDL_GLContext context = SDL_GL_CreateContext(sdlWindow);
@@ -72,7 +73,7 @@ namespace Singularity
                 SDL_GL_DestroyContext(static_cast<SDL_GLContext>(m_context));
                 m_context = nullptr;
             }
-            m_window = nullptr;
+            RenderPipeline::Destroy();
         }
     }
 }

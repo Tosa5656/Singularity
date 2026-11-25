@@ -6,8 +6,13 @@
 #include <memory>
 #include <unordered_map>
 
+#include "render.h"
+#ifdef SINGULARITY_ENABLE_OPENGL
 #include "opengl/opengl.h"
+#endif
+#ifdef SINGULARITY_ENABLE_VULKAN
 #include "vulkan/vulkan.h"
+#endif
 #include <singularitylib_export.h>
 
 #include "SDL3/SDL_events.h"
@@ -20,6 +25,8 @@ namespace Singularity
         Vulkan,
         OpenGL
     };
+
+    struct ApplicationProperties;
 
     struct SINGULARITY_EXPORT WindowProperties
     {
@@ -44,7 +51,9 @@ namespace Singularity
     public:
         using EventCallbackFunction = std::function<void(void* rawSDLEvent)>;
 
-        explicit Window(const WindowProperties& props = WindowProperties());
+        explicit Window(const WindowProperties& props = WindowProperties(),
+                        ApplicationProperties* applicationProperties = nullptr,
+                        void* backendContext = nullptr);
         ~Window();
 
         Window(const Window&) = delete;
@@ -77,6 +86,8 @@ namespace Singularity
         bool m_shouldClose = false;
         bool m_minimized = false;
         GraphicsAPI m_api = GraphicsAPI::None;
+        ApplicationProperties* m_applicationProperties = nullptr;
+        void* m_backendContext = nullptr;
         std::unique_ptr<RenderPipeline> m_pipeline;
         EventCallbackFunction m_eventCallback;
     };
@@ -91,7 +102,8 @@ namespace Singularity
     struct SINGULARITY_EXPORT ApplicationProperties
     {
         std::string title = "Singularity Engine";
-        Version version;
+        Version version = Version(0, 0, 1);;
+        GraphicsAPI api = GraphicsAPI::None;
     };
 
     class SINGULARITY_EXPORT Application
@@ -113,9 +125,15 @@ namespace Singularity
         void PollEvents();
         void Destroy();
     private:
+        void EnsureVulkanInstance(const WindowProperties& properties);
+
         static std::unordered_map<SDL_WindowID, Window*> s_windows;
 
         ApplicationProperties m_appProperties;
+        std::unique_ptr<SdlVideoLifetime> m_sdlLifetime;
+#ifdef SINGULARITY_ENABLE_VULKAN
+        std::unique_ptr<Vulkan::Instance> m_vulkanInstance;
+#endif
         bool m_isRunning = false;
     };
 }

@@ -11,6 +11,7 @@
 
 namespace Singularity
 {
+    struct ApplicationProperties;
     namespace OpenGL
     {
         class SINGULARITY_EXPORT OpenGLRenderPipeline : public Singularity::RenderPipeline
@@ -19,7 +20,7 @@ namespace Singularity
             OpenGLRenderPipeline();
             ~OpenGLRenderPipeline();
 
-            void Init(Window* window) override;
+            void Init(ApplicationProperties* application_properties, Window* window) override;
             void Draw() override;
             void Destroy() override;
         private:

@@ -5,6 +5,7 @@ int main()
     Singularity::ApplicationProperties applicationProperties;
     applicationProperties.title = "Example Game";
     applicationProperties.version = Singularity::Version(0, 0, 1);
+    applicationProperties.api = Singularity::GraphicsAPI::Vulkan;
 
     Singularity::Application application(applicationProperties);
 
@@ -12,12 +13,11 @@ int main()
     properties.title = "Example Game(Singularity)";
     properties.width = 1280;
     properties.height = 720;
-    properties.api = Singularity::GraphicsAPI::OpenGL;
+    properties.api = Singularity::GraphicsAPI::Vulkan;
     properties.resizable = true;
     properties.hight_dpi = true;
 
     Singularity::Window* window = application.CreateWindow(properties);
-    Singularity::Window* window2 = application.CreateWindow(properties);
 
     while (application.IsRunning())
     {
@@ -25,9 +25,6 @@ int main()
 
         if (!window->IsMinimized())
             window->Update();
-
-        if (!window2->IsMinimized())
-            window2->Update();
     }
 
     application.Destroy();
