@@ -6,6 +6,7 @@
 #include "surface.h"
 
 #include <functional>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -62,12 +63,19 @@ namespace Singularity
             Device& operator=(Device&&) noexcept = default;
 
             vk::raii::Device* GetDevice() { return &m_device; }
+            const vk::raii::Device* GetDevice() const { return &m_device; }
             vk::raii::Queue* GetGraphicsQueue() { return &m_graphicsQueue; }
             vk::raii::Queue* GetPresentQueue() { return &m_presentQueue; }
+
+            uint32_t GetGraphicsQueueFamilyIndex() const { return m_graphicsQueueFamilyIndex; }
+            uint32_t GetPresentQueueFamilyIndex() const { return m_presentQueueFamilyIndex; }
         private:
             vk::raii::Device m_device = nullptr;
             vk::raii::Queue m_graphicsQueue = nullptr;
             vk::raii::Queue m_presentQueue = nullptr;
+
+            uint32_t m_graphicsQueueFamilyIndex = std::numeric_limits<uint32_t>::max();
+            uint32_t m_presentQueueFamilyIndex = std::numeric_limits<uint32_t>::max();
         };
     }
 }

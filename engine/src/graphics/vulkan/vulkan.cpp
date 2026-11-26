@@ -23,6 +23,7 @@ namespace Singularity
             m_surface = Surface(window, m_instance);
             m_physicalDevice = PhysicalDevice(m_instance, *m_surface.GetSurface());
             m_device = Device(m_instance, &m_physicalDevice, m_surface);
+            m_swapChain = SwapChain(window, &m_physicalDevice, m_device, m_surface);
         }
 
         void VulkanRenderPipeline::LoadLibrary()

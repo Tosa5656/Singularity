@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-#include "../../../../build/release/_deps/volk-src/volk.h"
+#include <volk.h>
 
 namespace Singularity
 {
@@ -218,6 +218,9 @@ namespace Singularity
             m_presentQueue = (presentIndex == graphicsIndex)
                 ? m_graphicsQueue
                 : vk::raii::Queue(m_device, presentIndex, 0);
+
+            m_graphicsQueueFamilyIndex = graphicsIndex;
+            m_presentQueueFamilyIndex = presentIndex;
 
 #ifndef NDEBUG
             std::cout << "Created Vulkan local device and graphics queue for " << physicalDevice->GetDeviceName() << std::endl;
