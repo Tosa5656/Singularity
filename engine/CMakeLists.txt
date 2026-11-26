@@ -11,7 +11,8 @@ set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vulkan.cpp
         src/graphics/vulkan/instance.cpp
         src/graphics/vulkan/devices.cpp
         src/graphics/vulkan/surface.cpp
-        src/graphics/vulkan/swapchain.cpp)
+        src/graphics/vulkan/swapchain.cpp
+        src/graphics/vulkan/shader.cpp)
 
 include(GenerateExportHeader)
 

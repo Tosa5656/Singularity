@@ -1,4 +1,5 @@
 #pragma once
+#include "shader.h"
 
 #ifndef SINGULARITY_ENABLE_VULKAN
 #error "Vulkan not enabled in CMake!"
@@ -45,6 +46,7 @@ namespace Singularity
             PhysicalDevice m_physicalDevice;
             Device m_device;
             SwapChain m_swapChain;
+            Shader m_shader;
         };
     }
 }
