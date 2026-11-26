@@ -7,7 +7,10 @@ option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
 
 set(LIBRARY_SOURCES src/graphics/window.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp)
-set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vulkan.cpp src/graphics/vulkan/instance.cpp)
+set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vulkan.cpp
+        src/graphics/vulkan/instance.cpp
+        src/graphics/vulkan/devices.cpp
+        src/graphics/vulkan/surface.cpp)
 
 include(GenerateExportHeader)
 

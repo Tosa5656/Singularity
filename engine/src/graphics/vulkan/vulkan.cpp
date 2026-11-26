@@ -17,6 +17,12 @@ namespace Singularity
 
             if (!m_instance)
                 throw std::runtime_error("VulkanRenderPipeline has no Vulkan instance; create it in Application first");
+            if (!window)
+                throw std::runtime_error("VulkanRenderPipeline requires a window to create a surface");
+
+            m_surface = Surface(window, m_instance);
+            m_physicalDevice = PhysicalDevice(m_instance, *m_surface.GetSurface());
+            m_device = Device(m_instance, &m_physicalDevice, m_surface);
         }
 
         void VulkanRenderPipeline::LoadLibrary()

@@ -73,6 +73,11 @@ namespace Singularity
 #endif
         }
 
+        std::vector<vk::raii::PhysicalDevice> Instance::EnumeratePhysicalDevices()
+        {
+            return m_instance.enumeratePhysicalDevices();
+        }
+
         VKAPI_ATTR vk::Bool32 VKAPI_CALL Instance::DebugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity, vk::DebugUtilsMessageTypeFlagsEXT type, const vk::DebugUtilsMessengerCallbackDataEXT *pCallbackData, void *)
         {
             const char* severityStr = "UNKNOWN";
@@ -147,7 +152,6 @@ namespace Singularity
             debugUtilsMessengerCreateInfoEXT.pfnUserCallback = &DebugCallback;
 
             m_debugMessenger = m_instance.createDebugUtilsMessengerEXT(debugUtilsMessengerCreateInfoEXT);
-            m_debugMessenger.release();
         }
 
         std::vector<const char*> Instance::GetRequiredInstanceExtensions()

@@ -5,6 +5,7 @@
 #include <singularitylib_export.h>
 
 #include <cstdint>
+#include <string>
 #include <vector>
 #include <format>
 
@@ -28,6 +29,8 @@ namespace Singularity
             Instance& operator=(const Instance&) = delete;
             Instance(Instance&&) = delete;
             Instance& operator=(Instance&&) = delete;
+
+            std::vector<vk::raii::PhysicalDevice> EnumeratePhysicalDevices();
 
             vk::raii::Context* GetContext() { return &m_context; };
             vk::raii::Instance* GetInstance() { return &m_instance; };

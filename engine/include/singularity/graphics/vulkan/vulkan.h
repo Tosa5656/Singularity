@@ -10,6 +10,8 @@
 
 #include "../render.h"
 #include "instance.h"
+#include "surface.h"
+#include "devices.h"
 #include <singularitylib_export.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -38,6 +40,9 @@ namespace Singularity
             void Destroy() override;
         private:
             Instance* m_instance = nullptr;
+            Surface m_surface;
+            PhysicalDevice m_physicalDevice;
+            Device m_device;
         };
     }
 }
