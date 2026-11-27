@@ -14,6 +14,7 @@
 #include "surface.h"
 #include "devices.h"
 #include "swapchain.h"
+#include "graphics_pipeline.h"
 #include <singularitylib_export.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -47,6 +48,7 @@ namespace Singularity
             Device m_device;
             SwapChain m_swapChain;
             Shader m_shader;
+            GraphicsPipeline m_graphicsPipeline;
         };
     }
 }

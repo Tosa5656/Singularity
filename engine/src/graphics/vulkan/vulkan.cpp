@@ -25,6 +25,7 @@ namespace Singularity
             m_device = Device(m_instance, &m_physicalDevice, m_surface);
             m_swapChain = SwapChain(window, &m_physicalDevice, m_device, m_surface);
             m_shader = Shader(&m_device, "shaders/shader.spv");
+            m_graphicsPipeline = GraphicsPipeline(&m_device, &m_swapChain, &m_shader);
         }
 
         void VulkanRenderPipeline::LoadLibrary()

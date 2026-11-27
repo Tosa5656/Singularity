@@ -1,0 +1,114 @@
+#include "singularity/graphics/vulkan/graphics_pipeline.h"
+
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+namespace Singularity
+{
+    namespace Vulkan
+    {
+        GraphicsPipeline::GraphicsPipeline() = default;
+
+        GraphicsPipeline::GraphicsPipeline(const Device* device, const SwapChain* swapChain, const Shader* shader)
+        {
+            if (!device || !device->GetDevice())
+                throw std::runtime_error("Cannot create a graphics pipeline without a logical device");
+            if (!shader || !shader->GetShaderModule())
+                throw std::runtime_error("Cannot create a graphics pipeline without a shader module");
+            if (!swapChain || !swapChain->GetSwapChain())
+                throw std::runtime_error("Cannot create a graphics pipeline without a swap chain");
+
+            vk::PipelineShaderStageCreateInfo vertexStage;
+            vertexStage.stage = vk::ShaderStageFlagBits::eVertex;
+            vertexStage.module = **shader->GetShaderModule();
+            vertexStage.pName = "vertMain";
+
+            vk::PipelineShaderStageCreateInfo fragmentStage;
+            fragmentStage.stage = vk::ShaderStageFlagBits::eFragment;
+            fragmentStage.module = **shader->GetShaderModule();
+            fragmentStage.pName = "fragMain";
+
+            const vk::PipelineShaderStageCreateInfo shaderStages[] = {vertexStage, fragmentStage};
+
+            vk::PipelineVertexInputStateCreateInfo vertexInputInfo;
+
+            vk::PipelineInputAssemblyStateCreateInfo inputAssembly;
+            inputAssembly.topology = vk::PrimitiveTopology::eTriangleList;
+
+            vk::PipelineViewportStateCreateInfo viewportState;
+            viewportState.viewportCount = 1;
+            viewportState.scissorCount = 1;
+
+            vk::PipelineRasterizationStateCreateInfo rasterizer;
+            rasterizer.depthClampEnable = vk::False;
+            rasterizer.rasterizerDiscardEnable = vk::False;
+            rasterizer.polygonMode = vk::PolygonMode::eFill;
+            rasterizer.cullMode = vk::CullModeFlagBits::eBack;
+            rasterizer.frontFace = vk::FrontFace::eClockwise;
+            rasterizer.depthBiasEnable = vk::False;
+            rasterizer.lineWidth = 1.0f;
+
+            vk::PipelineMultisampleStateCreateInfo multisampling;
+            multisampling.rasterizationSamples = vk::SampleCountFlagBits::e1;
+            multisampling.sampleShadingEnable = vk::False;
+
+            vk::PipelineColorBlendAttachmentState colorBlendAttachment;
+            colorBlendAttachment.blendEnable = vk::False;
+            colorBlendAttachment.colorWriteMask =
+                vk::ColorComponentFlagBits::eR |
+                vk::ColorComponentFlagBits::eG |
+                vk::ColorComponentFlagBits::eB |
+                vk::ColorComponentFlagBits::eA;
+
+            vk::PipelineColorBlendStateCreateInfo colorBlending;
+            colorBlending.logicOpEnable = vk::False;
+            colorBlending.logicOp = vk::LogicOp::eCopy;
+            colorBlending.attachmentCount = 1;
+            colorBlending.pAttachments = &colorBlendAttachment;
+
+            const std::vector<vk::DynamicState> dynamicStates = {
+                vk::DynamicState::eViewport,
+                vk::DynamicState::eScissor
+            };
+
+            vk::PipelineDynamicStateCreateInfo dynamicState;
+            dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
+            dynamicState.pDynamicStates = dynamicStates.data();
+
+            vk::PipelineLayoutCreateInfo pipelineLayoutInfo;
+            pipelineLayoutInfo.setLayoutCount = 0;
+            pipelineLayoutInfo.pushConstantRangeCount = 0;
+            m_pipelineLayout = vk::raii::PipelineLayout(*device->GetDevice(), pipelineLayoutInfo);
+
+            const vk::Format colorFormat = swapChain->GetSurfaceFormat().format;
+
+            vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> createInfoChain;
+            auto& pipelineInfo = createInfoChain.get<vk::GraphicsPipelineCreateInfo>();
+            pipelineInfo.stageCount = 2;
+            pipelineInfo.pStages = shaderStages;
+            pipelineInfo.pVertexInputState = &vertexInputInfo;
+            pipelineInfo.pInputAssemblyState = &inputAssembly;
+            pipelineInfo.pViewportState = &viewportState;
+            pipelineInfo.pRasterizationState = &rasterizer;
+            pipelineInfo.pMultisampleState = &multisampling;
+            pipelineInfo.pColorBlendState = &colorBlending;
+            pipelineInfo.pDynamicState = &dynamicState;
+            pipelineInfo.layout = static_cast<vk::PipelineLayout>(m_pipelineLayout);
+            pipelineInfo.renderPass = nullptr;
+
+            auto& renderingInfo = createInfoChain.get<vk::PipelineRenderingCreateInfo>();
+            renderingInfo.colorAttachmentCount = 1;
+            renderingInfo.pColorAttachmentFormats = &colorFormat;
+
+            m_pipeline = vk::raii::Pipeline(
+                *device->GetDevice(),
+                nullptr,
+                pipelineInfo);
+
+#ifndef NDEBUG
+            std::cout << "Created Vulkan graphics pipeline" << std::endl;
+#endif
+        }
+    }
+}
