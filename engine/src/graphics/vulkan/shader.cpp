@@ -10,11 +10,6 @@ namespace Singularity
     {
         Shader::Shader() = default;
 
-        Shader::Shader(const Device& device, const std::string& filePath)
-            : Shader(&device, filePath)
-        {
-        }
-
         Shader::Shader(const Device* device, const std::string& filePath)
         {
             if (!device || !device->GetDevice())
