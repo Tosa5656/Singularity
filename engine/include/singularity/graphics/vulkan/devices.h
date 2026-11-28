@@ -1,5 +1,9 @@
 #pragma once
 
+#ifndef SINGULARITY_ENABLE_VULKAN
+#error "Vulkan buffers require SINGULARITY_ENABLE_VULKAN"
+#endif
+
 #include <vulkan/vulkan_raii.hpp>
 #include <singularitylib_export.h>
 #include "instance.h"

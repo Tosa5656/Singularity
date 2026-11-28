@@ -24,12 +24,13 @@ namespace Singularity
             m_surface = Surface(window, m_instance);
             m_physicalDevice = PhysicalDevice(m_instance, *m_surface.GetSurface());
             m_device = Device(m_instance, &m_physicalDevice, m_surface);
+            m_allocator = Allocator(m_instance, &m_physicalDevice, &m_device);
             m_swapChain = SwapChain(window, &m_physicalDevice, m_device, m_surface);
             m_shader = Shader(&m_device, "shaders/shader.spv");
-            m_vertexBuffer = VertexBuffer(&m_device, &m_physicalDevice, {
-                {{0.0f, -0.5f}, {1.0f, 1.0f, 1.0f}},
-                {{0.5f, 0.5f}, {0.0f, 1.0f, 0.0f}},
-                {{-0.5f, 0.5f}, {0.0f, 0.0f, 1.0f}}
+            m_vertexBuffer = VertexBuffer(&m_allocator, &m_device, {
+                {{0.0f, -0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}},
+                {{0.5f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
+                {{-0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}}
             });
             m_graphicsPipeline = GraphicsPipeline(&m_device, &m_swapChain, &m_shader);
             m_commandBuffer = CommandBuffer(&m_device, &m_swapChain, &m_graphicsPipeline, &m_vertexBuffer);

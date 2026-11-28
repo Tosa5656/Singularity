@@ -9,14 +9,14 @@
 
 #ifdef SINGULARITY_ENABLE_VULKAN
 #include <vulkan/vulkan_raii.hpp>
-#include "vulkan/devices.h"
+#include "vulkan/buffer.h"
 #endif
 
 namespace Singularity
 {
     struct SINGULARITY_EXPORT Vertex
     {
-        glm::vec2 position;
+        glm::vec3 position;
         glm::vec3 color;
 
 #ifdef SINGULARITY_ENABLE_VULKAN
@@ -35,7 +35,7 @@ namespace Singularity
             vk::VertexInputAttributeDescription vertexInputAttributeDescription;
             vertexInputAttributeDescription.location = 0;
             vertexInputAttributeDescription.binding = 0;
-            vertexInputAttributeDescription.format = vk::Format::eR32G32Sfloat;
+            vertexInputAttributeDescription.format = vk::Format::eR32G32B32Sfloat;
             vertexInputAttributeDescription.offset = offsetof(Vertex, position);
 
             vk::VertexInputAttributeDescription vertexInputAttrAttributeDescription;
@@ -52,30 +52,23 @@ namespace Singularity
 #ifdef SINGULARITY_ENABLE_VULKAN
     namespace Vulkan
     {
-        class SINGULARITY_EXPORT VertexBuffer
+        class SINGULARITY_EXPORT VertexBuffer : public Buffer
         {
         public:
-            VertexBuffer();
-            explicit VertexBuffer(const Device* device,
-                                  const PhysicalDevice* physicalDevice,
-                                  std::vector<Vertex> vertices);
-            ~VertexBuffer() = default;
+            VertexBuffer() noexcept = default;
+            VertexBuffer(Allocator* allocator, Device* device, std::vector<Vertex> vertices);
+            ~VertexBuffer() override = default;
 
             VertexBuffer(const VertexBuffer&) = delete;
             VertexBuffer& operator=(const VertexBuffer&) = delete;
             VertexBuffer(VertexBuffer&&) noexcept = default;
             VertexBuffer& operator=(VertexBuffer&&) noexcept = default;
 
-            vk::raii::Buffer* GetBuffer() { return &m_vertexBuffer; }
-            const vk::raii::Buffer* GetBuffer() const { return &m_vertexBuffer; }
-            uint32_t GetVertexCount() const { return static_cast<uint32_t>(m_vertices.size()); }
+            [[nodiscard]] uint32_t GetVertexCount() const noexcept
+            {
+                return static_cast<uint32_t>(m_vertices.size());
+            }
         private:
-            static uint32_t FindMemoryType(const vk::raii::PhysicalDevice& physicalDevice,
-                                           uint32_t typeFilter,
-                                           vk::MemoryPropertyFlags properties);
-
-            vk::raii::Buffer m_vertexBuffer = nullptr;
-            vk::raii::DeviceMemory m_vertexBufferMemory = nullptr;
             std::vector<Vertex> m_vertices;
         };
     }

@@ -16,7 +16,8 @@ set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vertices.cpp
         src/graphics/vulkan/shader.cpp
         src/graphics/vulkan/graphics_pipeline.cpp
         src/graphics/vulkan/command_buffer.cpp
-        src/graphics/vulkan/sync.cpp)
+        src/graphics/vulkan/sync.cpp
+        src/graphics/vulkan/buffer.cpp)
 
 include(GenerateExportHeader)
 

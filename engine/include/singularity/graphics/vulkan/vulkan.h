@@ -15,6 +15,7 @@
 #include "devices.h"
 #include "swapchain.h"
 #include "graphics_pipeline.h"
+#include "buffer.h"
 #include "command_buffer.h"
 #include "../vertices.h"
 #include "sync.h"
@@ -51,6 +52,7 @@ namespace Singularity
             Surface m_surface;
             PhysicalDevice m_physicalDevice;
             Device m_device;
+            Allocator m_allocator;
             SwapChain m_swapChain;
             Shader m_shader;
             VertexBuffer m_vertexBuffer;

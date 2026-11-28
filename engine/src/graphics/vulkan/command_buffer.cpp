@@ -25,7 +25,7 @@ namespace Singularity
                 throw std::runtime_error("Cannot create command buffers without a swap chain");
             if (!pipeline || !pipeline->GetPipeline())
                 throw std::runtime_error("Cannot record commands without a graphics pipeline");
-            if (!vertexBuffer || !vertexBuffer->GetBuffer())
+            if (!vertexBuffer || !vertexBuffer->IsValid())
                 throw std::runtime_error("Cannot record commands without a vertex buffer");
 
             vk::CommandPoolCreateInfo poolInfo;
@@ -101,7 +101,7 @@ namespace Singularity
             const vk::Rect2D scissor(vk::Offset2D(0, 0), extent);
             m_commandBuffer.setScissor(0, scissor);
 
-            const vk::Buffer vertexBufferHandle = **m_vertexBuffer->GetBuffer();
+            const vk::Buffer vertexBufferHandle = m_vertexBuffer->GetBuffer();
             m_commandBuffer.bindVertexBuffers(0, vertexBufferHandle, {0});
             m_commandBuffer.draw(m_vertexBuffer->GetVertexCount(), 1, 0, 0);
             m_commandBuffer.endRendering();

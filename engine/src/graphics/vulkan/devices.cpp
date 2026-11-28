@@ -215,6 +215,7 @@ namespace Singularity
             deviceCreateInfo.ppEnabledExtensionNames = requiredExtensions.data();
 
             m_device = vk::raii::Device(*physicalDevice->GetDevice(), deviceCreateInfo);
+            volkLoadDevice(*m_device);
             m_graphicsQueue = vk::raii::Queue(m_device, graphicsIndex, 0);
             m_presentQueue = (presentIndex == graphicsIndex)
                 ? m_graphicsQueue
