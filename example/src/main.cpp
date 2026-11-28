@@ -5,7 +5,6 @@ int main()
     Singularity::ApplicationProperties applicationProperties;
     applicationProperties.title = "Example Game";
     applicationProperties.version = Singularity::Version(0, 0, 1);
-    applicationProperties.api = Singularity::GraphicsAPI::OpenGL;
 
     Singularity::Application application(applicationProperties);
 

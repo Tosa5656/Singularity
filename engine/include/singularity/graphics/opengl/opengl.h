@@ -8,6 +8,7 @@
 #include <singularitylib_export.h>
 #include <glad/gl.h>
 #include <iostream>
+#include "shaders.h"
 
 namespace Singularity
 {
@@ -24,11 +25,11 @@ namespace Singularity
             void Draw() override;
             void Destroy() override;
         private:
-            std::string LoadShaderSource(const std::string& filePath);
-
             void* m_context = nullptr;
-            uint32_t m_VBO, m_VAO;
-            uint32_t m_shaderProgram;
+            uint32_t m_VBO = 0;
+            uint32_t m_VAO = 0;
+            GLsizei m_vertexCount = 0;
+            Shader m_shader;
         };
     }
 }

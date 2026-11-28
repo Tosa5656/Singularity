@@ -105,8 +105,7 @@ namespace Singularity
     struct SINGULARITY_EXPORT ApplicationProperties
     {
         std::string title = "Singularity Engine";
-        Version version = Version(0, 0, 1);;
-        GraphicsAPI api = GraphicsAPI::None;
+        Version version = Version(0, 0, 1);
     };
 
     class SINGULARITY_EXPORT Application

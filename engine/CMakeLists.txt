@@ -6,7 +6,8 @@ option(SINGULARITY_ENABLE_OPENGL "Enable OpenGL backend" ON)
 option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
 
 set(LIBRARY_SOURCES src/graphics/window.cpp)
-set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp)
+set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
+        src/graphics/opengl/shaders.cpp)
 set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vertices.cpp
         src/graphics/vulkan/vulkan.cpp
         src/graphics/vulkan/instance.cpp
