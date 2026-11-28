@@ -12,6 +12,10 @@
 #include "vulkan/buffer.h"
 #endif
 
+#ifdef SINGULARITY_ENABLE_OPENGL
+#include "opengl/buffer.h"
+#endif
+
 namespace Singularity
 {
     struct SINGULARITY_EXPORT Vertex
@@ -69,6 +73,35 @@ namespace Singularity
                 return static_cast<uint32_t>(m_vertices.size());
             }
         private:
+            std::vector<Vertex> m_vertices;
+        };
+    }
+#endif
+
+#ifdef SINGULARITY_ENABLE_OPENGL
+    namespace OpenGL
+    {
+        class SINGULARITY_EXPORT VertexBuffer : public Buffer
+        {
+        public:
+            VertexBuffer() noexcept = default;
+            explicit VertexBuffer(std::vector<Vertex> vertices);
+            ~VertexBuffer() override;
+
+            VertexBuffer(const VertexBuffer&) = delete;
+            VertexBuffer& operator=(const VertexBuffer&) = delete;
+            VertexBuffer(VertexBuffer&& other) noexcept;
+            VertexBuffer& operator=(VertexBuffer&& other) noexcept;
+
+            void BindVertexArray() const noexcept;
+            static void UnbindVertexArray() noexcept;
+
+            [[nodiscard]] GLsizei GetVertexCount() const noexcept { return m_vertexCount; }
+        private:
+            void ReleaseVertexArray() noexcept;
+
+            GLuint m_VAO = 0;
+            GLsizei m_vertexCount = 0;
             std::vector<Vertex> m_vertices;
         };
     }

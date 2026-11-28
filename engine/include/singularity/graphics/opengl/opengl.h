@@ -5,6 +5,7 @@
 #endif
 
 #include "../render.h"
+#include "../vertices.h"
 #include <singularitylib_export.h>
 #include <glad/gl.h>
 #include <iostream>
@@ -26,9 +27,7 @@ namespace Singularity
             void Destroy() override;
         private:
             void* m_context = nullptr;
-            uint32_t m_VBO = 0;
-            uint32_t m_VAO = 0;
-            GLsizei m_vertexCount = 0;
+            VertexBuffer m_vertexBuffer;
             Shader m_shader;
         };
     }

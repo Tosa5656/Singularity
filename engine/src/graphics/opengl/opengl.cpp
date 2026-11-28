@@ -2,10 +2,10 @@
 #include "singularity/graphics/window.h"
 #include "singularity/graphics/vertices.h"
 #include <SDL3/SDL.h>
-#include <array>
-#include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace Singularity
 {
@@ -49,34 +49,14 @@ namespace Singularity
             std::cout << "Loaded OpenGL v" << GLAD_VERSION_MAJOR(version) << "." << GLAD_VERSION_MINOR(version) << std::endl;
             SDL_GL_SetSwapInterval(1);
 
-            const std::array<Vertex, 3> vertices = {
-                Vertex{{-0.5f, -0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}},
-                Vertex{{ 0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
-                Vertex{{ 0.0f,  0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}}
+            std::vector<Vertex> vertices = {
+                {{-0.5f, -0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}},
+                {{ 0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
+                {{ 0.0f,  0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}}
             };
 
             m_shader = Shader("shaders/opengl/shader.vert", "shaders/opengl/shader.frag");
-
-            glGenVertexArrays(1, &m_VAO);
-            glGenBuffers(1, &m_VBO);
-
-            glBindVertexArray(m_VAO);
-
-            glBindBuffer(GL_ARRAY_BUFFER, m_VBO);
-            glBufferData(GL_ARRAY_BUFFER, sizeof(vertices), vertices.data(), GL_STATIC_DRAW);
-
-            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-                                  reinterpret_cast<const void*>(offsetof(Vertex, position)));
-            glEnableVertexAttribArray(0);
-
-            glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vertex),
-                                  reinterpret_cast<const void*>(offsetof(Vertex, color)));
-            glEnableVertexAttribArray(1);
-
-            m_vertexCount = static_cast<GLsizei>(vertices.size());
-
-            glBindBuffer(GL_ARRAY_BUFFER, 0);
-            glBindVertexArray(0);
+            m_vertexBuffer = VertexBuffer(std::move(vertices));
         }
 
         void OpenGLRenderPipeline::Draw()
@@ -96,8 +76,9 @@ namespace Singularity
             glClear(GL_COLOR_BUFFER_BIT);
 
             m_shader.Bind();
-            glBindVertexArray(m_VAO);
-            glDrawArrays(GL_TRIANGLES, 0, m_vertexCount);
+            m_vertexBuffer.BindVertexArray();
+            glDrawArrays(GL_TRIANGLES, 0, m_vertexBuffer.GetVertexCount());
+            VertexBuffer::UnbindVertexArray();
             m_shader.Unbind();
 
             SDL_GL_SwapWindow(sdlWindow);
@@ -111,20 +92,8 @@ namespace Singularity
                 SDL_GL_MakeCurrent(sdlWindow, static_cast<SDL_GLContext>(m_context));
             }
 
-            if (m_VAO)
-            {
-                glDeleteVertexArrays(1, &m_VAO);
-                m_VAO = 0;
-            }
-
-            if (m_VBO)
-            {
-                glDeleteBuffers(1, &m_VBO);
-                m_VBO = 0;
-            }
-
+            m_vertexBuffer = VertexBuffer();
             m_shader = Shader();
-            m_vertexCount = 0;
 
             if (m_context)
             {
