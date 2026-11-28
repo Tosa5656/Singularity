@@ -7,7 +7,7 @@ option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
 
 set(LIBRARY_SOURCES src/graphics/window.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp)
-set(LIBRARY_VULKAN_SOURCES include/singularity/graphics/vulkan/vertices.cpp
+set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vertices.cpp
         src/graphics/vulkan/vulkan.cpp
         src/graphics/vulkan/instance.cpp
         src/graphics/vulkan/devices.cpp
@@ -85,10 +85,18 @@ if(SINGULARITY_ENABLE_VULKAN)
     )
     FetchContent_MakeAvailable(volk)
 
+    FetchContent_Declare(
+            vma
+            GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
+            GIT_TAG master
+            GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(vma)
+
     target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_VULKAN VK_NO_PROTOTYPES VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS)
     target_sources(SingularityLib PRIVATE ${LIBRARY_VULKAN_SOURCES})
 
-    target_link_libraries(SingularityLib PUBLIC volk Vulkan::Vulkan)
+    target_link_libraries(SingularityLib PUBLIC volk GPUOpen::VulkanMemoryAllocator Vulkan::Vulkan)
 else()
     message("Vulkan disabled to compile")
 endif()
