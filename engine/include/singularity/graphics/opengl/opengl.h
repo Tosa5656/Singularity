@@ -24,7 +24,11 @@ namespace Singularity
             void Draw() override;
             void Destroy() override;
         private:
+            std::string LoadShaderSource(const std::string& filePath);
+
             void* m_context = nullptr;
+            uint32_t m_VBO, m_VAO;
+            uint32_t m_shaderProgram;
         };
     }
 }

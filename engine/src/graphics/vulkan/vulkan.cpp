@@ -26,7 +26,7 @@ namespace Singularity
             m_device = Device(m_instance, &m_physicalDevice, m_surface);
             m_allocator = Allocator(m_instance, &m_physicalDevice, &m_device);
             m_swapChain = SwapChain(window, &m_physicalDevice, m_device, m_surface);
-            m_shader = Shader(&m_device, "shaders/shader.spv");
+            m_shader = Shader(&m_device, "shaders/vulkan/shader.spv");
             m_vertexBuffer = VertexBuffer(&m_allocator, &m_device, {
                 {{0.0f, -0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}},
                 {{0.5f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},

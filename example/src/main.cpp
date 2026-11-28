@@ -5,7 +5,7 @@ int main()
     Singularity::ApplicationProperties applicationProperties;
     applicationProperties.title = "Example Game";
     applicationProperties.version = Singularity::Version(0, 0, 1);
-    applicationProperties.api = Singularity::GraphicsAPI::Vulkan;
+    applicationProperties.api = Singularity::GraphicsAPI::OpenGL;
 
     Singularity::Application application(applicationProperties);
 
@@ -13,7 +13,7 @@ int main()
     properties.title = "Example Game(Singularity)";
     properties.width = 1280;
     properties.height = 720;
-    properties.api = Singularity::GraphicsAPI::Vulkan;
+    properties.api = Singularity::GraphicsAPI::OpenGL;
     properties.resizable = true;
     properties.hight_dpi = true;
 
