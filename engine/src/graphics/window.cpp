@@ -180,6 +180,7 @@ namespace Singularity
           m_sdlLifetime(std::move(other.m_sdlLifetime)),
           m_shouldClose(other.m_shouldClose),
           m_minimized(other.m_minimized),
+          m_framebufferResized(other.m_framebufferResized),
           m_api(other.m_api),
           m_applicationProperties(other.m_applicationProperties),
           m_backendContext(other.m_backendContext),
@@ -188,6 +189,7 @@ namespace Singularity
     {
         other.m_shouldClose = false;
         other.m_minimized = false;
+        other.m_framebufferResized = false;
         other.m_api = GraphicsAPI::None;
     }
 
@@ -215,6 +217,7 @@ namespace Singularity
         m_sdlLifetime = std::move(other.m_sdlLifetime);
         m_shouldClose = other.m_shouldClose;
         m_minimized = other.m_minimized;
+        m_framebufferResized = other.m_framebufferResized;
         m_api = other.m_api;
         m_applicationProperties = other.m_applicationProperties;
         m_backendContext = other.m_backendContext;
@@ -223,6 +226,7 @@ namespace Singularity
 
         other.m_shouldClose = false;
         other.m_minimized = false;
+        other.m_framebufferResized = false;
         other.m_api = GraphicsAPI::None;
         return *this;
     }
@@ -262,6 +266,10 @@ namespace Singularity
             case SDL_EVENT_WINDOW_RESIZED:
                 m_impl->properties.width = static_cast<uint32_t>(event->window.data1);
                 m_impl->properties.height = static_cast<uint32_t>(event->window.data2);
+                m_framebufferResized = true;
+                break;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+                m_framebufferResized = true;
                 break;
             default:
                 break;

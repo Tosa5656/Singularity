@@ -72,6 +72,8 @@ namespace Singularity
 
         bool ShouldClose() const { return m_shouldClose; }
         bool IsMinimized() const { return m_minimized; }
+        bool HasPendingFramebufferResize() const { return m_framebufferResized; }
+        void ConsumeFramebufferResize() { m_framebufferResized = false; }
 
         void SetTitle(const std::string& title);
         void SetEventCallback(const EventCallbackFunction& callback) { m_eventCallback = callback; }
@@ -85,6 +87,7 @@ namespace Singularity
 
         bool m_shouldClose = false;
         bool m_minimized = false;
+        bool m_framebufferResized = false;
         GraphicsAPI m_api = GraphicsAPI::None;
         ApplicationProperties* m_applicationProperties = nullptr;
         void* m_backendContext = nullptr;

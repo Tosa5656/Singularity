@@ -69,7 +69,7 @@ namespace Singularity
             SetupDebugMessenger();
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan instance for application " << properties.application_name << std::endl;
+            std::cout << "Created Vulkan instance for application \"" << properties.application_name << "\"" << std::endl;
 #endif
         }
 

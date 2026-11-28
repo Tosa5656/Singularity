@@ -15,6 +15,8 @@
 #include "devices.h"
 #include "swapchain.h"
 #include "graphics_pipeline.h"
+#include "command_buffer.h"
+#include "sync.h"
 #include <singularitylib_export.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -42,6 +44,8 @@ namespace Singularity
             void Draw() override;
             void Destroy() override;
         private:
+            void RefreshSwapChain();
+
             Instance* m_instance = nullptr;
             Surface m_surface;
             PhysicalDevice m_physicalDevice;
@@ -49,6 +53,8 @@ namespace Singularity
             SwapChain m_swapChain;
             Shader m_shader;
             GraphicsPipeline m_graphicsPipeline;
+            CommandBuffer m_commandBuffer;
+            SyncObjects m_syncObjects;
         };
     }
 }

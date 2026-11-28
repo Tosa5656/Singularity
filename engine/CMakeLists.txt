@@ -13,7 +13,9 @@ set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vulkan.cpp
         src/graphics/vulkan/surface.cpp
         src/graphics/vulkan/swapchain.cpp
         src/graphics/vulkan/shader.cpp
-        src/graphics/vulkan/graphics_pipeline.cpp)
+        src/graphics/vulkan/graphics_pipeline.cpp
+        src/graphics/vulkan/command_buffer.cpp
+        src/graphics/vulkan/sync.cpp)
 
 include(GenerateExportHeader)
 
@@ -74,7 +76,7 @@ if(SINGULARITY_ENABLE_VULKAN)
     )
     FetchContent_MakeAvailable(volk)
 
-    target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_VULKAN VK_NO_PROTOTYPES)
+    target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_VULKAN VK_NO_PROTOTYPES VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS)
     target_sources(SingularityLib PRIVATE ${LIBRARY_VULKAN_SOURCES})
 
     target_link_libraries(SingularityLib PUBLIC volk Vulkan::Vulkan)

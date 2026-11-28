@@ -39,6 +39,9 @@ namespace Singularity
             SwapChain(SwapChain&&) noexcept = default;
             SwapChain& operator=(SwapChain&&) noexcept = default;
 
+            void Cleanup();
+            bool Recreate();
+
             static SwapChainSupportDetails QuerySupport(const vk::raii::PhysicalDevice& physicalDevice,
                                                         const vk::raii::SurfaceKHR& surface);
 
@@ -53,6 +56,12 @@ namespace Singularity
             vk::Extent2D GetExtent() const { return m_extent; }
             uint32_t GetImageCount() const { return static_cast<uint32_t>(m_images.size()); }
         private:
+            void Create(Window* window,
+                        PhysicalDevice* physicalDevice,
+                        const Device& device,
+                        const Surface& surface,
+                        const SwapChainSupportDetails& support = SwapChainSupportDetails());
+
             static vk::SurfaceFormatKHR ChooseSurfaceFormat(const std::vector<vk::SurfaceFormatKHR>& formats);
             static vk::PresentModeKHR ChoosePresentMode(const std::vector<vk::PresentModeKHR>& presentModes);
             static vk::Extent2D ChooseExtent(const vk::SurfaceCapabilitiesKHR& capabilities, const Window* window);
@@ -65,6 +74,11 @@ namespace Singularity
             SwapChainSupportDetails m_support;
             vk::SurfaceFormatKHR m_surfaceFormat;
             vk::Extent2D m_extent;
+
+            Window* m_window = nullptr;
+            PhysicalDevice* m_physicalDevice = nullptr;
+            const Device* m_device = nullptr;
+            const Surface* m_surface = nullptr;
         };
     }
 }

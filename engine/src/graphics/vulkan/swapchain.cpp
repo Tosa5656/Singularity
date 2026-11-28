@@ -18,6 +18,15 @@ namespace Singularity
                              const Surface& surface,
                              const SwapChainSupportDetails& support)
         {
+            Create(window, physicalDevice, device, surface, support);
+        }
+
+        void SwapChain::Create(Window* window,
+                               PhysicalDevice* physicalDevice,
+                               const Device& device,
+                               const Surface& surface,
+                               const SwapChainSupportDetails& support)
+        {
             if (!physicalDevice || !physicalDevice->GetDevice())
                 throw std::runtime_error("Cannot create a swap chain without a physical device");
             if (!device.GetDevice())
@@ -30,6 +39,11 @@ namespace Singularity
             const vk::SurfaceKHR surfaceHandle = *vkSurface;
             if (!surfaceHandle)
                 throw std::runtime_error("Cannot create a swap chain without a Vulkan surface");
+
+            m_window = window;
+            m_physicalDevice = physicalDevice;
+            m_device = &device;
+            m_surface = &surface;
 
             m_support = support.IsUsable() ? support : QuerySupport(*physicalDevice->GetDevice(), *vkSurface);
             if (!m_support.IsUsable())
@@ -85,6 +99,45 @@ namespace Singularity
 #ifndef NDEBUG
             std::cout << "Created Vulkan swap chain with " << m_images.size() << " images" << std::endl;
 #endif
+        }
+
+        void SwapChain::Cleanup()
+        {
+            m_imageViews.clear();
+            m_images.clear();
+            m_swapChain = nullptr;
+
+#ifndef NDEBUG
+            std::cout << "Vulkan swap chain removed" << std::endl;
+#endif
+        }
+
+        bool SwapChain::Recreate()
+        {
+#ifndef NDEBUG
+            std::cout << "Recreating Vulkan swap chain..." << std::endl;
+#endif
+
+            if (!m_window || !m_device || !m_device->GetDevice() ||
+                !m_physicalDevice || !m_physicalDevice->GetDevice() ||
+                !m_surface || !m_surface->GetSurface())
+                return false;
+
+            uint32_t width = 0;
+            uint32_t height = 0;
+            m_window->GetPixelSize(width, height);
+            if (width == 0 || height == 0)
+                return false;
+
+            m_device->GetDevice()->waitIdle();
+
+            Cleanup();
+            Create(m_window, m_physicalDevice, *m_device, *m_surface);
+
+#ifndef NDEBUG
+            std::cout << "Vulkan swap chain recreated" << std::endl;
+#endif
+            return true;
         }
 
         SwapChainSupportDetails SwapChain::QuerySupport(const vk::raii::PhysicalDevice& physicalDevice,

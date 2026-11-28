@@ -1,0 +1,145 @@
+#include "singularity/graphics/vulkan/command_buffer.h"
+
+#include <iostream>
+#include <stdexcept>
+#include <utility>
+
+namespace Singularity
+{
+    namespace Vulkan
+    {
+        CommandBuffer::CommandBuffer() = default;
+
+        CommandBuffer::CommandBuffer(const Device* device,
+                                     const SwapChain* swapChain,
+                                     const GraphicsPipeline* pipeline)
+            : m_device(device),
+              m_swapChain(swapChain),
+              m_pipeline(pipeline)
+        {
+            if (!device || !device->GetDevice())
+                throw std::runtime_error("Cannot create a command pool without a logical device");
+            if (!swapChain || !swapChain->GetSwapChain())
+                throw std::runtime_error("Cannot create command buffers without a swap chain");
+            if (!pipeline || !pipeline->GetPipeline())
+                throw std::runtime_error("Cannot record commands without a graphics pipeline");
+
+            vk::CommandPoolCreateInfo poolInfo;
+            poolInfo.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
+            poolInfo.queueFamilyIndex = device->GetGraphicsQueueFamilyIndex();
+            m_commandPool = vk::raii::CommandPool(*device->GetDevice(), poolInfo);
+
+            vk::CommandBufferAllocateInfo allocInfo;
+            allocInfo.commandPool = static_cast<vk::CommandPool>(m_commandPool);
+            allocInfo.level = vk::CommandBufferLevel::ePrimary;
+            allocInfo.commandBufferCount = 1;
+
+            vk::raii::CommandBuffers commandBuffers(*device->GetDevice(), allocInfo);
+            m_commandBuffer = std::move(commandBuffers.front());
+
+#ifndef NDEBUG
+            std::cout << "Created Vulkan command pool and primary command buffer" << std::endl;
+#endif
+        }
+
+        void CommandBuffer::Record(uint32_t imageIndex)
+        {
+            const vk::CommandBuffer commandBufferHandle = m_commandBuffer;
+            if (!commandBufferHandle)
+                throw std::runtime_error("Cannot record commands: command buffer is not allocated");
+            if (!m_swapChain || !m_pipeline)
+                throw std::runtime_error("Cannot record commands: swap chain or pipeline is missing");
+            if (imageIndex >= m_swapChain->GetImageCount())
+                throw std::out_of_range("Swap chain image index is out of range");
+
+            vk::CommandBufferBeginInfo beginInfo;
+            m_commandBuffer.begin(beginInfo);
+
+            TransitionImageLayout(
+                imageIndex,
+                vk::ImageLayout::eUndefined,
+                vk::ImageLayout::eColorAttachmentOptimal,
+                {},
+                vk::AccessFlagBits2::eColorAttachmentWrite,
+                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                vk::PipelineStageFlagBits2::eColorAttachmentOutput);
+
+            vk::ClearValue clearColor = vk::ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f);
+
+            vk::RenderingAttachmentInfo attachmentInfo;
+            attachmentInfo.imageView = static_cast<vk::ImageView>(m_swapChain->GetImageViews()[imageIndex]);
+            attachmentInfo.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
+            attachmentInfo.loadOp = vk::AttachmentLoadOp::eClear;
+            attachmentInfo.storeOp = vk::AttachmentStoreOp::eStore;
+            attachmentInfo.clearValue = clearColor;
+
+            const vk::Extent2D extent = m_swapChain->GetExtent();
+
+            vk::RenderingInfo renderingInfo;
+            renderingInfo.renderArea.offset = vk::Offset2D(0, 0);
+            renderingInfo.renderArea.extent = extent;
+            renderingInfo.layerCount = 1;
+            renderingInfo.colorAttachmentCount = 1;
+            renderingInfo.pColorAttachments = &attachmentInfo;
+
+            m_commandBuffer.beginRendering(renderingInfo);
+            m_commandBuffer.bindPipeline(
+                vk::PipelineBindPoint::eGraphics,
+                static_cast<vk::Pipeline>(*m_pipeline->GetPipeline()));
+
+            const vk::Viewport viewport(
+                0.0f, 0.0f,
+                static_cast<float>(extent.width),
+                static_cast<float>(extent.height),
+                0.0f, 1.0f);
+            m_commandBuffer.setViewport(0, viewport);
+
+            const vk::Rect2D scissor(vk::Offset2D(0, 0), extent);
+            m_commandBuffer.setScissor(0, scissor);
+
+            m_commandBuffer.draw(3, 1, 0, 0);
+            m_commandBuffer.endRendering();
+
+            TransitionImageLayout(
+                imageIndex,
+                vk::ImageLayout::eColorAttachmentOptimal,
+                vk::ImageLayout::ePresentSrcKHR,
+                vk::AccessFlagBits2::eColorAttachmentWrite,
+                {},
+                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                vk::PipelineStageFlagBits2::eBottomOfPipe);
+
+            m_commandBuffer.end();
+        }
+
+        void CommandBuffer::TransitionImageLayout(uint32_t imageIndex,
+                                                  vk::ImageLayout oldLayout,
+                                                  vk::ImageLayout newLayout,
+                                                  vk::AccessFlags2 srcAccessMask,
+                                                  vk::AccessFlags2 dstAccessMask,
+                                                  vk::PipelineStageFlags2 srcStageMask,
+                                                  vk::PipelineStageFlags2 dstStageMask)
+        {
+            vk::ImageMemoryBarrier2 barrier;
+            barrier.srcStageMask = srcStageMask;
+            barrier.srcAccessMask = srcAccessMask;
+            barrier.dstStageMask = dstStageMask;
+            barrier.dstAccessMask = dstAccessMask;
+            barrier.oldLayout = oldLayout;
+            barrier.newLayout = newLayout;
+            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.image = m_swapChain->GetImages()[imageIndex];
+            barrier.subresourceRange.aspectMask = vk::ImageAspectFlagBits::eColor;
+            barrier.subresourceRange.baseMipLevel = 0;
+            barrier.subresourceRange.levelCount = 1;
+            barrier.subresourceRange.baseArrayLayer = 0;
+            barrier.subresourceRange.layerCount = 1;
+
+            vk::DependencyInfo dependencyInfo;
+            dependencyInfo.imageMemoryBarrierCount = 1;
+            dependencyInfo.pImageMemoryBarriers = &barrier;
+            m_commandBuffer.pipelineBarrier2(dependencyInfo);
+        }
+    }
+}
