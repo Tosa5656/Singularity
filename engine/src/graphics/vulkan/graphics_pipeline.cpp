@@ -31,7 +31,13 @@ namespace Singularity
 
             const vk::PipelineShaderStageCreateInfo shaderStages[] = {vertexStage, fragmentStage};
 
+            auto bindingDescription = Vertex::GetBindingDescription();
+            auto attributeDescriptions = Vertex::GetAttributeDescriptions();
             vk::PipelineVertexInputStateCreateInfo vertexInputInfo;
+            vertexInputInfo.vertexBindingDescriptionCount = 1;
+            vertexInputInfo.pVertexBindingDescriptions = &bindingDescription;
+            vertexInputInfo.vertexAttributeDescriptionCount = static_cast<uint32_t>(attributeDescriptions.size());
+            vertexInputInfo.pVertexAttributeDescriptions = attributeDescriptions.data();
 
             vk::PipelineInputAssemblyStateCreateInfo inputAssembly;
             inputAssembly.topology = vk::PrimitiveTopology::eTriangleList;

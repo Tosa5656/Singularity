@@ -6,6 +6,7 @@
 #include "devices.h"
 #include "swapchain.h"
 #include "graphics_pipeline.h"
+#include "../vertices.h"
 
 #include <cstdint>
 
@@ -19,7 +20,8 @@ namespace Singularity
             CommandBuffer();
             explicit CommandBuffer(const Device* device,
                                    const SwapChain* swapChain,
-                                   const GraphicsPipeline* pipeline);
+                                   const GraphicsPipeline* pipeline,
+                                   const VertexBuffer* vertexBuffer);
             ~CommandBuffer() = default;
 
             CommandBuffer(const CommandBuffer&) = delete;
@@ -48,6 +50,7 @@ namespace Singularity
             const Device* m_device = nullptr;
             const SwapChain* m_swapChain = nullptr;
             const GraphicsPipeline* m_pipeline = nullptr;
+            const VertexBuffer* m_vertexBuffer = nullptr;
         };
     }
 }

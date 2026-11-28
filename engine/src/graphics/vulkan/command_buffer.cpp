@@ -12,10 +12,12 @@ namespace Singularity
 
         CommandBuffer::CommandBuffer(const Device* device,
                                      const SwapChain* swapChain,
-                                     const GraphicsPipeline* pipeline)
+                                     const GraphicsPipeline* pipeline,
+                                     const VertexBuffer* vertexBuffer)
             : m_device(device),
               m_swapChain(swapChain),
-              m_pipeline(pipeline)
+              m_pipeline(pipeline),
+              m_vertexBuffer(vertexBuffer)
         {
             if (!device || !device->GetDevice())
                 throw std::runtime_error("Cannot create a command pool without a logical device");
@@ -23,6 +25,8 @@ namespace Singularity
                 throw std::runtime_error("Cannot create command buffers without a swap chain");
             if (!pipeline || !pipeline->GetPipeline())
                 throw std::runtime_error("Cannot record commands without a graphics pipeline");
+            if (!vertexBuffer || !vertexBuffer->GetBuffer())
+                throw std::runtime_error("Cannot record commands without a vertex buffer");
 
             vk::CommandPoolCreateInfo poolInfo;
             poolInfo.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
@@ -47,8 +51,8 @@ namespace Singularity
             const vk::CommandBuffer commandBufferHandle = m_commandBuffer;
             if (!commandBufferHandle)
                 throw std::runtime_error("Cannot record commands: command buffer is not allocated");
-            if (!m_swapChain || !m_pipeline)
-                throw std::runtime_error("Cannot record commands: swap chain or pipeline is missing");
+            if (!m_swapChain || !m_pipeline || !m_vertexBuffer)
+                throw std::runtime_error("Cannot record commands: swap chain, pipeline or vertex buffer is missing");
             if (imageIndex >= m_swapChain->GetImageCount())
                 throw std::out_of_range("Swap chain image index is out of range");
 
@@ -97,7 +101,9 @@ namespace Singularity
             const vk::Rect2D scissor(vk::Offset2D(0, 0), extent);
             m_commandBuffer.setScissor(0, scissor);
 
-            m_commandBuffer.draw(3, 1, 0, 0);
+            const vk::Buffer vertexBufferHandle = **m_vertexBuffer->GetBuffer();
+            m_commandBuffer.bindVertexBuffers(0, vertexBufferHandle, {0});
+            m_commandBuffer.draw(m_vertexBuffer->GetVertexCount(), 1, 0, 0);
             m_commandBuffer.endRendering();
 
             TransitionImageLayout(

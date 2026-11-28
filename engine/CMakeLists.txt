@@ -7,7 +7,8 @@ option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
 
 set(LIBRARY_SOURCES src/graphics/window.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp)
-set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vulkan.cpp
+set(LIBRARY_VULKAN_SOURCES include/singularity/graphics/vulkan/vertices.cpp
+        src/graphics/vulkan/vulkan.cpp
         src/graphics/vulkan/instance.cpp
         src/graphics/vulkan/devices.cpp
         src/graphics/vulkan/surface.cpp
@@ -54,6 +55,14 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(glad)
 
+FetchContent_Declare(
+        glm
+        GIT_REPOSITORY https://github.com/g-truc/glm
+        GIT_TAG master
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(glm)
+
 if(SINGULARITY_ENABLE_OPENGL)
     message("OpenGL enabled to compile")
     target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_OPENGL)
@@ -84,4 +93,4 @@ else()
     message("Vulkan disabled to compile")
 endif()
 
-target_link_libraries(SingularityLib PUBLIC SDL3::SDL3)
+target_link_libraries(SingularityLib PUBLIC SDL3::SDL3 glm::glm)

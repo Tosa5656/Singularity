@@ -1,33 +1,26 @@
-static float2 positions[3] = float2[](
-    float2(0.0, -0.5),
-    float2(0.5, 0.5),
-    float2(-0.5, 0.5)
-);
-
-static float3 colors[3] = float3[](
-    float3(1.0, 0.0, 0.0),
-    float3(0.0, 1.0, 0.0),
-    float3(0.0, 0.0, 1.0)
-);
-
-struct VertexOutput
+struct VSInput
 {
+    float3 position;
     float3 color;
-    float4 sv_position : SV_Position;
+};
+
+struct VSOutput
+{
+    float4 position : SV_Position;
+    float3 color;
 };
 
 [shader("vertex")]
-VertexOutput vertMain(uint vid : SV_VertexID)
+VSOutput vertMain(VSInput vertex)
 {
-    VertexOutput output;
-    output.sv_position = float4(positions[vid], 0.0, 1.0);
-    output.color = colors[vid];
+    VSOutput output;
+    output.position = float4(vertex.position, 1.0);
+    output.color = vertex.color;
     return output;
 }
 
 [shader("fragment")]
-float4 fragMain(VertexOutput inVert) : SV_Target
+float4 fragMain(VSOutput vertex) : SV_TARGET
 {
-    float3 color = inVert.color;
-    return float4(color, 1.0);
+    return float4(vertex.color, 1.0);
 }

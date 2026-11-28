@@ -6,6 +6,7 @@
 #include "devices.h"
 #include "shader.h"
 #include "swapchain.h"
+#include "../vertices.h"
 
 namespace Singularity
 {
