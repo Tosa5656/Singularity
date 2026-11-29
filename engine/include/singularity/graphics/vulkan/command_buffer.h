@@ -10,15 +10,19 @@
 #include "devices.h"
 #include "swapchain.h"
 #include "graphics_pipeline.h"
+#include "sync.h"
 #include "../vertices.h"
 #include "indices.h"
 
 #include <cstdint>
+#include <vector>
 
 namespace Singularity
 {
     namespace Vulkan
     {
+        class UniformDescriptorSet;
+
         class SINGULARITY_EXPORT CommandBuffer
         {
         public:
@@ -27,7 +31,9 @@ namespace Singularity
                                    const SwapChain* swapChain,
                                    const GraphicsPipeline* pipeline,
                                    const VertexBuffer* vertexBuffer,
-                                   const IndexBuffer* indexBuffer);
+                                   const IndexBuffer* indexBuffer,
+                                   const UniformDescriptorSet* uniformDescriptorSet,
+                                   uint32_t frameCount = MaxFramesInFlight);
             ~CommandBuffer() = default;
 
             CommandBuffer(const CommandBuffer&) = delete;
@@ -35,14 +41,25 @@ namespace Singularity
             CommandBuffer(CommandBuffer&&) noexcept = default;
             CommandBuffer& operator=(CommandBuffer&&) noexcept = default;
 
-            vk::raii::CommandPool* GetCommandPool() { return &m_commandPool; }
-            const vk::raii::CommandPool* GetCommandPool() const { return &m_commandPool; }
-            vk::raii::CommandBuffer* GetCommandBuffer() { return &m_commandBuffer; }
-            const vk::raii::CommandBuffer* GetCommandBuffer() const { return &m_commandBuffer; }
+            [[nodiscard]] vk::raii::CommandPool* GetCommandPool() { return &m_commandPool; }
+            [[nodiscard]] const vk::raii::CommandPool* GetCommandPool() const { return &m_commandPool; }
+            [[nodiscard]] vk::raii::CommandBuffer* GetCommandBuffer(uint32_t frameIndex = 0)
+            {
+                return &m_commandBuffers.at(frameIndex);
+            }
+            [[nodiscard]] const vk::raii::CommandBuffer* GetCommandBuffer(uint32_t frameIndex = 0) const
+            {
+                return &m_commandBuffers.at(frameIndex);
+            }
+            [[nodiscard]] uint32_t GetFrameCount() const noexcept
+            {
+                return static_cast<uint32_t>(m_commandBuffers.size());
+            }
 
-            void Record(uint32_t imageIndex);
+            void Record(uint32_t imageIndex, uint32_t frameIndex = 0);
         private:
-            void TransitionImageLayout(uint32_t imageIndex,
+            void TransitionImageLayout(vk::raii::CommandBuffer& commandBuffer,
+                                       uint32_t imageIndex,
                                        vk::ImageLayout oldLayout,
                                        vk::ImageLayout newLayout,
                                        vk::AccessFlags2 srcAccessMask,
@@ -51,13 +68,14 @@ namespace Singularity
                                        vk::PipelineStageFlags2 dstStageMask);
 
             vk::raii::CommandPool m_commandPool = nullptr;
-            vk::raii::CommandBuffer m_commandBuffer = nullptr;
+            std::vector<vk::raii::CommandBuffer> m_commandBuffers;
 
             const Device* m_device = nullptr;
             const SwapChain* m_swapChain = nullptr;
             const GraphicsPipeline* m_pipeline = nullptr;
             const VertexBuffer* m_vertexBuffer = nullptr;
             const IndexBuffer* m_indexBuffer = nullptr;
+            const UniformDescriptorSet* m_uniformDescriptorSet = nullptr;
         };
     }
 }

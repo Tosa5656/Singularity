@@ -19,7 +19,7 @@ namespace Singularity
         {
         public:
             IndexBuffer() noexcept = default;
-            IndexBuffer(Allocator* allocator, Device* device, std::vector<uint32_t> indices);
+            explicit IndexBuffer(Allocator* allocator, Device* device, std::vector<uint32_t> indices);
             ~IndexBuffer() override = default;
 
             IndexBuffer(const IndexBuffer&) = delete;

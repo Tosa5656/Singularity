@@ -1,4 +1,5 @@
 #include "singularity/graphics/vulkan/command_buffer.h"
+#include "singularity/graphics/vulkan/uniforms.h"
 
 #include <iostream>
 #include <stdexcept>
@@ -14,12 +15,15 @@ namespace Singularity
                                      const SwapChain* swapChain,
                                      const GraphicsPipeline* pipeline,
                                      const VertexBuffer* vertexBuffer,
-                                     const IndexBuffer* indexBuffer)
+                                     const IndexBuffer* indexBuffer,
+                                     const UniformDescriptorSet* uniformDescriptorSet,
+                                     uint32_t frameCount)
             : m_device(device),
               m_swapChain(swapChain),
               m_pipeline(pipeline),
               m_vertexBuffer(vertexBuffer),
-              m_indexBuffer(indexBuffer)
+              m_indexBuffer(indexBuffer),
+              m_uniformDescriptorSet(uniformDescriptorSet)
         {
             if (!device || !device->GetDevice())
                 throw std::runtime_error("Cannot create a command pool without a logical device");
@@ -31,6 +35,12 @@ namespace Singularity
                 throw std::runtime_error("Cannot record commands without a vertex buffer");
             if (!indexBuffer || !indexBuffer->IsValid())
                 throw std::runtime_error("Cannot record commands without a index buffer");
+            if (!uniformDescriptorSet)
+                throw std::runtime_error("Cannot record commands without a uniform descriptor set");
+            if (frameCount == 0)
+                throw std::runtime_error("Cannot create command buffers without frames");
+            if (uniformDescriptorSet->GetFrameCount() != frameCount)
+                throw std::runtime_error("Descriptor set frame count does not match command buffer frame count");
 
             vk::CommandPoolCreateInfo poolInfo;
             poolInfo.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
@@ -40,30 +50,33 @@ namespace Singularity
             vk::CommandBufferAllocateInfo allocInfo;
             allocInfo.commandPool = static_cast<vk::CommandPool>(m_commandPool);
             allocInfo.level = vk::CommandBufferLevel::ePrimary;
-            allocInfo.commandBufferCount = 1;
+            allocInfo.commandBufferCount = frameCount;
 
             vk::raii::CommandBuffers commandBuffers(*device->GetDevice(), allocInfo);
-            m_commandBuffer = std::move(commandBuffers.front());
+            m_commandBuffers = std::move(commandBuffers);
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan command pool and primary command buffer" << std::endl;
+            std::cout << "Created Vulkan command pool and " << frameCount
+                      << " primary command buffer(s)" << std::endl;
 #endif
         }
 
-        void CommandBuffer::Record(uint32_t imageIndex)
+        void CommandBuffer::Record(uint32_t imageIndex, uint32_t frameIndex)
         {
-            const vk::CommandBuffer commandBufferHandle = m_commandBuffer;
+            vk::raii::CommandBuffer& commandBuffer = m_commandBuffers.at(frameIndex);
+            const vk::CommandBuffer commandBufferHandle = commandBuffer;
             if (!commandBufferHandle)
                 throw std::runtime_error("Cannot record commands: command buffer is not allocated");
-            if (!m_swapChain || !m_pipeline || !m_vertexBuffer)
-                throw std::runtime_error("Cannot record commands: swap chain, pipeline or vertex buffer is missing");
+            if (!m_swapChain || !m_pipeline || !m_vertexBuffer || !m_indexBuffer || !m_uniformDescriptorSet)
+                throw std::runtime_error("Cannot record commands: swap chain, pipeline or geometry resources are missing");
             if (imageIndex >= m_swapChain->GetImageCount())
                 throw std::out_of_range("Swap chain image index is out of range");
 
             vk::CommandBufferBeginInfo beginInfo;
-            m_commandBuffer.begin(beginInfo);
+            commandBuffer.begin(beginInfo);
 
             TransitionImageLayout(
+                commandBuffer,
                 imageIndex,
                 vk::ImageLayout::eUndefined,
                 vk::ImageLayout::eColorAttachmentOptimal,
@@ -90,29 +103,42 @@ namespace Singularity
             renderingInfo.colorAttachmentCount = 1;
             renderingInfo.pColorAttachments = &attachmentInfo;
 
-            m_commandBuffer.beginRendering(renderingInfo);
-            m_commandBuffer.bindPipeline(
+            commandBuffer.beginRendering(renderingInfo);
+            commandBuffer.bindPipeline(
                 vk::PipelineBindPoint::eGraphics,
                 static_cast<vk::Pipeline>(*m_pipeline->GetPipeline()));
 
+            const vk::DescriptorSet descriptorSet = m_uniformDescriptorSet->GetDescriptorSet(frameIndex);
+            if (!descriptorSet)
+                throw std::runtime_error("Cannot record commands: uniform descriptor set is invalid");
+
+            const vk::PipelineLayout pipelineLayout =
+                static_cast<vk::PipelineLayout>(*m_pipeline->GetPipelineLayout());
+            commandBuffer.bindDescriptorSets(
+                vk::PipelineBindPoint::eGraphics,
+                pipelineLayout,
+                0,
+                descriptorSet,
+                {});
+
             const vk::Viewport viewport(
-                0.0f, 0.0f,
-                static_cast<float>(extent.width),
-                static_cast<float>(extent.height),
+                0.0f, static_cast<float>(extent.height),
+                static_cast<float>(extent.width), -static_cast<float>(extent.height),
                 0.0f, 1.0f);
-            m_commandBuffer.setViewport(0, viewport);
+            commandBuffer.setViewport(0, viewport);
 
             const vk::Rect2D scissor(vk::Offset2D(0, 0), extent);
-            m_commandBuffer.setScissor(0, scissor);
+            commandBuffer.setScissor(0, scissor);
 
             const vk::Buffer vertexBufferHandle = m_vertexBuffer->GetBuffer();
-            m_commandBuffer.bindVertexBuffers(0, vertexBufferHandle, {0});
+            commandBuffer.bindVertexBuffers(0, vertexBufferHandle, {0});
             const vk::Buffer indexBufferHandle = m_indexBuffer->GetBuffer();
-            m_commandBuffer.bindIndexBuffer(indexBufferHandle, 0, vk::IndexType::eUint32);
-            m_commandBuffer.drawIndexed(m_indexBuffer->GetIndicesCount(), 1, 0, 0, 0);
-            m_commandBuffer.endRendering();
+            commandBuffer.bindIndexBuffer(indexBufferHandle, 0, vk::IndexType::eUint32);
+            commandBuffer.drawIndexed(m_indexBuffer->GetIndicesCount(), 1, 0, 0, 0);
+            commandBuffer.endRendering();
 
             TransitionImageLayout(
+                commandBuffer,
                 imageIndex,
                 vk::ImageLayout::eColorAttachmentOptimal,
                 vk::ImageLayout::ePresentSrcKHR,
@@ -121,10 +147,11 @@ namespace Singularity
                 vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                 vk::PipelineStageFlagBits2::eBottomOfPipe);
 
-            m_commandBuffer.end();
+            commandBuffer.end();
         }
 
-        void CommandBuffer::TransitionImageLayout(uint32_t imageIndex,
+        void CommandBuffer::TransitionImageLayout(vk::raii::CommandBuffer& commandBuffer,
+                                                  uint32_t imageIndex,
                                                   vk::ImageLayout oldLayout,
                                                   vk::ImageLayout newLayout,
                                                   vk::AccessFlags2 srcAccessMask,
@@ -151,7 +178,7 @@ namespace Singularity
             vk::DependencyInfo dependencyInfo;
             dependencyInfo.imageMemoryBarrierCount = 1;
             dependencyInfo.pImageMemoryBarriers = &barrier;
-            m_commandBuffer.pipelineBarrier2(dependencyInfo);
+            commandBuffer.pipelineBarrier2(dependencyInfo);
         }
     }
 }

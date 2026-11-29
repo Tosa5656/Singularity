@@ -10,7 +10,10 @@ namespace Singularity
     {
         GraphicsPipeline::GraphicsPipeline() = default;
 
-        GraphicsPipeline::GraphicsPipeline(const Device* device, const SwapChain* swapChain, const Shader* shader)
+        GraphicsPipeline::GraphicsPipeline(const Device* device,
+                                           const SwapChain* swapChain,
+                                           const Shader* shader,
+                                           vk::DescriptorSetLayout descriptorSetLayout)
         {
             if (!device || !device->GetDevice())
                 throw std::runtime_error("Cannot create a graphics pipeline without a logical device");
@@ -51,7 +54,6 @@ namespace Singularity
             rasterizer.rasterizerDiscardEnable = vk::False;
             rasterizer.polygonMode = vk::PolygonMode::eFill;
             rasterizer.cullMode = vk::CullModeFlagBits::eBack;
-            // VertexBuffer inverts Y for Vulkan, so winding becomes counter-clockwise.
             rasterizer.frontFace = vk::FrontFace::eCounterClockwise;
             rasterizer.depthBiasEnable = vk::False;
             rasterizer.lineWidth = 1.0f;
@@ -84,7 +86,11 @@ namespace Singularity
             dynamicState.pDynamicStates = dynamicStates.data();
 
             vk::PipelineLayoutCreateInfo pipelineLayoutInfo;
-            pipelineLayoutInfo.setLayoutCount = 0;
+            if (descriptorSetLayout)
+            {
+                pipelineLayoutInfo.setLayoutCount = 1;
+                pipelineLayoutInfo.pSetLayouts = &descriptorSetLayout;
+            }
             pipelineLayoutInfo.pushConstantRangeCount = 0;
             m_pipelineLayout = vk::raii::PipelineLayout(*device->GetDevice(), pipelineLayoutInfo);
 

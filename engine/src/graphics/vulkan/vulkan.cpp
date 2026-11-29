@@ -1,6 +1,7 @@
 #include "singularity/graphics/vulkan/vulkan.h"
 #include "singularity/graphics/window.h"
 
+#include <chrono>
 #include <limits>
 #include <stdexcept>
 
@@ -36,9 +37,35 @@ namespace Singularity
             m_indexBuffer = IndexBuffer(&m_allocator, &m_device, {
                 0, 1, 2, 2, 3, 0
             });
-            m_graphicsPipeline = GraphicsPipeline(&m_device, &m_swapChain, &m_shader);
-            m_commandBuffer = CommandBuffer(&m_device, &m_swapChain, &m_graphicsPipeline, &m_vertexBuffer, &m_indexBuffer);
-            m_syncObjects = SyncObjects(&m_device);
+
+            m_uniformDescriptorSetLayout = UniformDescriptorSetLayout(&m_device);
+            m_uniformBuffer = UniformBuffer(UniformBufferCreateInfo{
+                &m_allocator,
+                &m_device,
+                sizeof(UniformBufferObject),
+                vk::BufferUsageFlagBits::eUniformBuffer,
+                MaxFramesInFlight
+            });
+            m_uniformDescriptorSet = UniformDescriptorSet(
+                &m_device, &m_uniformDescriptorSetLayout, MaxFramesInFlight);
+            m_uniformDescriptorSet.BindBuffer(
+                0, &m_uniformBuffer, 0, 0, sizeof(UniformBufferObject));
+
+            m_graphicsPipeline = GraphicsPipeline(
+                &m_device,
+                &m_swapChain,
+                &m_shader,
+                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout());
+            m_commandBuffers = CommandBuffer(
+                &m_device,
+                &m_swapChain,
+                &m_graphicsPipeline,
+                &m_vertexBuffer,
+                &m_indexBuffer,
+                &m_uniformDescriptorSet,
+                MaxFramesInFlight);
+            m_syncObjects = SyncObjects(&m_device, m_swapChain.GetImageCount());
+            m_currentFrame = 0;
         }
 
         void VulkanRenderPipeline::LoadLibrary()
@@ -77,22 +104,65 @@ namespace Singularity
             if (m_device.GetDevice())
                 m_device.GetDevice()->waitIdle();
 
-            m_commandBuffer = CommandBuffer();
+            m_commandBuffers = CommandBuffer();
             m_graphicsPipeline = GraphicsPipeline();
 
             if (!m_swapChain.Recreate())
                 return;
 
-            m_graphicsPipeline = GraphicsPipeline(&m_device, &m_swapChain, &m_shader);
-            m_commandBuffer = CommandBuffer(&m_device, &m_swapChain, &m_graphicsPipeline, &m_vertexBuffer, &m_indexBuffer);
+            m_graphicsPipeline = GraphicsPipeline(
+                &m_device,
+                &m_swapChain,
+                &m_shader,
+                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout());
+            m_commandBuffers = CommandBuffer(
+                &m_device,
+                &m_swapChain,
+                &m_graphicsPipeline,
+                &m_vertexBuffer,
+                &m_indexBuffer,
+                &m_uniformDescriptorSet,
+                MaxFramesInFlight);
+            m_syncObjects.ResizeImages(m_swapChain.GetImageCount());
 
             if (m_window)
                 m_window->ConsumeFramebufferResize();
         }
 
+        void VulkanRenderPipeline::UpdateUniformBuffer(uint32_t frameIndex)
+        {
+            static const auto startTime = std::chrono::high_resolution_clock::now();
+            const auto currentTime = std::chrono::high_resolution_clock::now();
+            const float time = std::chrono::duration<float>(currentTime - startTime).count();
+
+            const vk::Extent2D extent = m_swapChain.GetExtent();
+            if (extent.width == 0 || extent.height == 0)
+                return;
+
+            const glm::mat4 model = glm::rotate(
+                glm::mat4(1.0f),
+                time * glm::radians(90.0f),
+                glm::vec3(0.0f, 0.0f, 1.0f));
+            const glm::mat4 view = glm::lookAt(
+                glm::vec3(2.0f, 2.0f, 2.0f),
+                glm::vec3(0.0f, 0.0f, 0.0f),
+                glm::vec3(0.0f, 0.0f, 1.0f));
+            const glm::mat4 projection = glm::perspective(
+                glm::radians(45.0f),
+                static_cast<float>(extent.width) / static_cast<float>(extent.height),
+                0.1f,
+                10.0f);
+
+            UniformBufferObject ubo{};
+            ubo.model = model;
+            ubo.view = view;
+            ubo.projection = projection;
+            m_uniformBuffer.Update(frameIndex, ubo);
+        }
+
         void VulkanRenderPipeline::Draw()
         {
-            if (!m_device.GetDevice() || !m_swapChain.GetSwapChain() || !m_commandBuffer.GetCommandBuffer())
+            if (!m_device.GetDevice() || !m_swapChain.GetSwapChain() || m_commandBuffers.GetFrameCount() == 0)
                 return;
 
             if (m_window)
@@ -106,13 +176,15 @@ namespace Singularity
 
             vk::raii::Device* device = m_device.GetDevice();
             const uint64_t timeout = std::numeric_limits<uint64_t>::max();
+            const uint32_t frameIndex = m_currentFrame;
 
-            const vk::Result fenceResult = device->waitForFences(**m_syncObjects.GetFrameInFlightFence(), vk::True, timeout);
+            const vk::Result fenceResult = device->waitForFences(
+                **m_syncObjects.GetInFlightFence(frameIndex), vk::True, timeout);
             if (fenceResult != vk::Result::eSuccess)
                 throw std::runtime_error("Failed to wait for the previous frame!");
 
             auto [acquireResult, imageIndex] = m_swapChain.GetSwapChain()->acquireNextImage(
-                timeout, **m_syncObjects.GetImageAvailableSemaphore(), nullptr);
+                timeout, **m_syncObjects.GetImageAvailableSemaphore(frameIndex), nullptr);
 
             if (acquireResult == vk::Result::eErrorOutOfDateKHR)
             {
@@ -124,30 +196,37 @@ namespace Singularity
             if (acquireResult != vk::Result::eSuccess && acquireResult != vk::Result::eSuboptimalKHR)
                 throw std::runtime_error("Failed to acquire a swap chain image!");
 
-            device->resetFences(**m_syncObjects.GetFrameInFlightFence());
+            const vk::Fence imageFence = m_syncObjects.GetImageInFlight(imageIndex);
+            if (imageFence)
+            {
+                const vk::Result imageFenceResult = device->waitForFences(imageFence, vk::True, timeout);
+                if (imageFenceResult != vk::Result::eSuccess)
+                    throw std::runtime_error("Failed to wait for the swap chain image to become free!");
+            }
+            m_syncObjects.SetImageInFlight(imageIndex, **m_syncObjects.GetInFlightFence(frameIndex));
 
-            m_commandBuffer.Record(imageIndex);
+            device->resetFences(**m_syncObjects.GetInFlightFence(frameIndex));
 
-            m_device.GetGraphicsQueue()->waitIdle();
-            m_device.GetPresentQueue()->waitIdle();
+            UpdateUniformBuffer(frameIndex);
+            m_commandBuffers.Record(imageIndex, frameIndex);
 
-            const vk::raii::CommandBuffer& commandBuffer = *m_commandBuffer.GetCommandBuffer();
+            const vk::raii::CommandBuffer& commandBuffer = *m_commandBuffers.GetCommandBuffer(frameIndex);
             vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
 
             vk::SubmitInfo submitInfo;
             submitInfo.waitSemaphoreCount = 1;
-            submitInfo.pWaitSemaphores = &**m_syncObjects.GetImageAvailableSemaphore();
+            submitInfo.pWaitSemaphores = &**m_syncObjects.GetImageAvailableSemaphore(frameIndex);
             submitInfo.pWaitDstStageMask = &waitDestinationStageMask;
             submitInfo.commandBufferCount = 1;
             submitInfo.pCommandBuffers = &*commandBuffer;
             submitInfo.signalSemaphoreCount = 1;
-            submitInfo.pSignalSemaphores = &**m_syncObjects.GetRenderFinishedSemaphore();
-            m_device.GetGraphicsQueue()->submit(submitInfo, **m_syncObjects.GetFrameInFlightFence());
+            submitInfo.pSignalSemaphores = &**m_syncObjects.GetRenderFinishedSemaphore(imageIndex);
+            m_device.GetGraphicsQueue()->submit(submitInfo, **m_syncObjects.GetInFlightFence(frameIndex));
 
             const vk::raii::SwapchainKHR& swapChain = *m_swapChain.GetSwapChain();
             vk::PresentInfoKHR presentInfo;
             presentInfo.waitSemaphoreCount = 1;
-            presentInfo.pWaitSemaphores = &**m_syncObjects.GetRenderFinishedSemaphore();
+            presentInfo.pWaitSemaphores = &**m_syncObjects.GetRenderFinishedSemaphore(imageIndex);
             presentInfo.swapchainCount = 1;
             presentInfo.pSwapchains = &*swapChain;
             presentInfo.pImageIndices = &imageIndex;
@@ -163,6 +242,8 @@ namespace Singularity
                 presentResult == vk::Result::eErrorOutOfDateKHR ||
                 (m_window && m_window->HasPendingFramebufferResize()))
                 RefreshSwapChain();
+
+            m_currentFrame = (m_currentFrame + 1) % MaxFramesInFlight;
         }
 
         void VulkanRenderPipeline::Destroy()

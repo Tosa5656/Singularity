@@ -13,7 +13,7 @@ namespace Singularity
         {
             if (m_size <= 0)
                 throw std::runtime_error("Cannot create an empty OpenGL buffer");
-            if (!createInfo.initialData)
+            if (!createInfo.initialData && !createInfo.allocateStorageOnly)
                 throw std::runtime_error("Cannot create an OpenGL buffer without initial data");
 
             glGenBuffers(1, &m_buffer);

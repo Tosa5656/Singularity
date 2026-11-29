@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <chrono>
 
 namespace Singularity
 {
@@ -70,6 +71,12 @@ namespace Singularity
             m_shader = Shader("shaders/opengl/shader.vert", "shaders/opengl/shader.frag");
             m_vertexBuffer = VertexBuffer(std::move(vertices));
             m_indexBuffer = IndexBuffer(std::move(indices));
+            m_uniformBuffer = UniformBuffer(UniformBuffer::CreateInfo{
+                0,
+                static_cast<GLsizeiptr>(sizeof(UniformBufferObject)),
+                GL_DYNAMIC_DRAW
+            });
+            m_uniformBuffer.BindToShader(m_shader.GetShaderProgramID());
 
             m_vertexBuffer.BindVertexArray();
             m_indexBuffer.Bind();
@@ -92,7 +99,33 @@ namespace Singularity
             glClearColor(0.15f, 0.2f, 0.3f, 1.0f);
             glClear(GL_COLOR_BUFFER_BIT);
 
+            static const auto startTime = std::chrono::high_resolution_clock::now();
+            const auto currentTime = std::chrono::high_resolution_clock::now();
+            const float time = std::chrono::duration<float>(currentTime - startTime).count();
+
+            const glm::mat4 model = glm::rotate(
+                glm::mat4(1.0f),
+                time * glm::radians(90.0f),
+                glm::vec3(0.0f, 0.0f, 1.0f));
+            const glm::mat4 view = glm::lookAt(
+                glm::vec3(2.0f, 2.0f, 2.0f),
+                glm::vec3(0.0f, 0.0f, 0.0f),
+                glm::vec3(0.0f, 0.0f, 1.0f));
+            const glm::mat4 projection = glm::perspective(
+                glm::radians(45.0f),
+                static_cast<float>(m_window->GetWidth()) / static_cast<float>(m_window->GetHeight()),
+                0.1f,
+                10.0f);
+
+            UniformBufferObject ubo{};
+            ubo.model = model;
+            ubo.view = view;
+            ubo.projection = projection;
+
             m_shader.Bind();
+            m_uniformBuffer.Update(ubo);
+            m_uniformBuffer.Bind();
+
             m_vertexBuffer.BindVertexArray();
             glDrawElements(GL_TRIANGLES, m_indexBuffer.GetIndicesCount(), GL_UNSIGNED_INT, nullptr);
             VertexBuffer::UnbindVertexArray();
@@ -111,6 +144,7 @@ namespace Singularity
 
             m_indexBuffer = IndexBuffer();
             m_vertexBuffer = VertexBuffer();
+            m_uniformBuffer = UniformBuffer();
             m_shader = Shader();
 
             if (m_context)

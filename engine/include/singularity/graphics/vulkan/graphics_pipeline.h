@@ -20,7 +20,10 @@ namespace Singularity
         {
         public:
             GraphicsPipeline();
-            explicit GraphicsPipeline(const Device* device, const SwapChain* swapChain, const Shader* shader);
+            explicit GraphicsPipeline(const Device* device,
+                                      const SwapChain* swapChain,
+                                      const Shader* shader,
+                                      vk::DescriptorSetLayout descriptorSetLayout = nullptr);
             ~GraphicsPipeline() = default;
 
             GraphicsPipeline(const GraphicsPipeline&) = delete;

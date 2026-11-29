@@ -99,6 +99,56 @@ namespace Singularity
             glUseProgram(0);
         }
 
+        void Shader::SetUniform(const std::string& name, bool value)
+        {
+            glUniform1i(GetUniformLocation(name), static_cast<int>(value));
+        }
+
+        void Shader::SetUniform(const std::string& name, int value)
+        {
+            glUniform1i(GetUniformLocation(name), value);
+        }
+
+        void Shader::SetUniform(const std::string& name, unsigned int value)
+        {
+            glUniform1ui(GetUniformLocation(name), value);
+        }
+
+        void Shader::SetUniform(const std::string& name, float value)
+        {
+            glUniform1f(GetUniformLocation(name), value);
+        }
+
+        void Shader::SetUniform(const std::string& name, const glm::vec2& value)
+        {
+            glUniform2fv(GetUniformLocation(name), 1, glm::value_ptr(value));
+        }
+
+        void Shader::SetUniform(const std::string& name, const glm::vec3& value)
+        {
+            glUniform3fv(GetUniformLocation(name), 1, glm::value_ptr(value));
+        }
+
+        void Shader::SetUniform(const std::string& name, const glm::vec4& value)
+        {
+            glUniform4fv(GetUniformLocation(name), 1, glm::value_ptr(value));
+        }
+
+        void Shader::SetUniform(const std::string& name, const glm::ivec2& value)
+        {
+            glUniform2iv(GetUniformLocation(name), 1, glm::value_ptr(value));
+        }
+
+        void Shader::SetUniform(const std::string& name, const glm::mat3& value)
+        {
+            glUniformMatrix3fv(GetUniformLocation(name), 1, GL_FALSE, glm::value_ptr(value));
+        }
+
+        void Shader::SetUniform(const std::string& name, const glm::mat4& value)
+        {
+            glUniformMatrix4fv(GetUniformLocation(name), 1, GL_FALSE, glm::value_ptr(value));
+        }
+
         std::string Shader::LoadShaderSource(const std::string &filePath)
         {
             std::ifstream shaderFile(filePath);
@@ -114,6 +164,19 @@ namespace Singularity
             shaderFile.close();
 
             return shaderStream.str();
+        }
+
+        GLint Shader::GetUniformLocation(const std::string& name) const
+        {
+            auto it = m_uniformLocationCache.find(name);
+            if (it != m_uniformLocationCache.end())
+            {
+                return it->second;
+            }
+
+            GLint location = glGetUniformLocation(m_shaderProgram, name.c_str());
+            m_uniformLocationCache[name] = location;
+            return location;
         }
     }
 }

@@ -20,6 +20,7 @@ namespace Singularity
                 GLsizeiptr size = 0;
                 GLenum usage = GL_STATIC_DRAW;
                 const void* initialData = nullptr;
+                bool allocateStorageOnly = false;
             };
 
             Buffer() noexcept = default;

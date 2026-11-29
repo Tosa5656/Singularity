@@ -7,10 +7,12 @@
 #include "../render.h"
 #include "../vertices.h"
 #include "indices.h"
+#include "uniforms.h"
 #include <singularitylib_export.h>
 #include <glad/gl.h>
 #include <iostream>
 #include "shaders.h"
+#include "../uniforms.h"
 
 namespace Singularity
 {
@@ -30,6 +32,7 @@ namespace Singularity
             void* m_context = nullptr;
             VertexBuffer m_vertexBuffer;
             IndexBuffer m_indexBuffer;
+            UniformBuffer m_uniformBuffer;
             Shader m_shader;
         };
     }

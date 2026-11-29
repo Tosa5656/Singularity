@@ -19,6 +19,8 @@
 #include "command_buffer.h"
 #include "../vertices.h"
 #include "indices.h"
+#include "../uniforms.h"
+#include "uniforms.h"
 #include "sync.h"
 #include <singularitylib_export.h>
 #include <SDL3/SDL.h>
@@ -48,19 +50,24 @@ namespace Singularity
             void Destroy() override;
         private:
             void RefreshSwapChain();
+            void UpdateUniformBuffer(uint32_t frameIndex = 0);
 
             Instance* m_instance = nullptr;
             Surface m_surface;
             PhysicalDevice m_physicalDevice;
             Device m_device;
             Allocator m_allocator;
+            UniformDescriptorSetLayout m_uniformDescriptorSetLayout;
             SwapChain m_swapChain;
             Shader m_shader;
             VertexBuffer m_vertexBuffer;
             IndexBuffer m_indexBuffer;
+            UniformBuffer m_uniformBuffer;
+            UniformDescriptorSet m_uniformDescriptorSet;
             GraphicsPipeline m_graphicsPipeline;
-            CommandBuffer m_commandBuffer;
+            CommandBuffer m_commandBuffers;
             SyncObjects m_syncObjects;
+            uint32_t m_currentFrame = 0;
         };
     }
 }

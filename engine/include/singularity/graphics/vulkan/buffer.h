@@ -44,6 +44,12 @@ namespace Singularity
         class SINGULARITY_EXPORT Buffer
         {
         public:
+            enum class MemoryUsage
+            {
+                eDeviceLocal,
+                eHostVisible
+            };
+
             struct CreateInfo
             {
                 Allocator* allocator = nullptr;
@@ -51,6 +57,7 @@ namespace Singularity
                 vk::DeviceSize size = 0;
                 vk::BufferUsageFlags usage = {};
                 const void* initialData = nullptr;
+                MemoryUsage memoryUsage = MemoryUsage::eDeviceLocal;
             };
 
             Buffer() noexcept = default;
@@ -63,9 +70,12 @@ namespace Singularity
 
             [[nodiscard]] vk::Buffer GetBuffer() const noexcept { return static_cast<vk::Buffer>(m_buffer); }
             [[nodiscard]] vk::DeviceSize GetSize() const noexcept { return m_size; }
+            [[nodiscard]] void* GetMappedData() const noexcept { return m_mappedData; }
+            [[nodiscard]] bool IsMapped() const noexcept { return m_mappedData != nullptr; }
             [[nodiscard]] bool IsValid() const noexcept { return m_buffer != VK_NULL_HANDLE; }
-        protected:
+
             explicit Buffer(const CreateInfo& createInfo);
+        protected:
             void Release() noexcept;
         private:
             void Upload(const void* data);
@@ -77,6 +87,7 @@ namespace Singularity
             VkBuffer m_buffer = VK_NULL_HANDLE;
             vk::DeviceSize m_size = 0;
             vk::BufferUsageFlags m_usage = {};
+            void* m_mappedData = nullptr;
         };
     }
 }

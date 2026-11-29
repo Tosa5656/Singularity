@@ -92,8 +92,10 @@ namespace Singularity
                 throw std::runtime_error("Cannot create a Vulkan buffer without a logical device");
             if (m_size == 0)
                 throw std::runtime_error("Cannot create an empty Vulkan buffer");
-            if (!createInfo.initialData)
-                throw std::runtime_error("Cannot create a Vulkan buffer without initial data");
+
+            const bool hostVisible = createInfo.memoryUsage == MemoryUsage::eHostVisible;
+            if (!hostVisible && !createInfo.initialData)
+                throw std::runtime_error("Cannot create a device-local Vulkan buffer without initial data");
 
             VkBufferCreateInfo bufferInfo{};
             bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -104,10 +106,23 @@ namespace Singularity
 
             VmaAllocationCreateInfo allocationInfo{};
             allocationInfo.usage = VMA_MEMORY_USAGE_AUTO;
-            allocationInfo.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+            if (hostVisible)
+            {
+                allocationInfo.flags =
+                    VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT |
+                    VMA_ALLOCATION_CREATE_MAPPED_BIT;
+                allocationInfo.requiredFlags =
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+                    VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+            }
+            else
+            {
+                allocationInfo.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+            }
 
+            VmaAllocationInfo allocationResult{};
             const VkResult result = vmaCreateBuffer(
-                m_allocator, &bufferInfo, &allocationInfo, &m_buffer, &m_allocation, nullptr);
+                m_allocator, &bufferInfo, &allocationInfo, &m_buffer, &m_allocation, &allocationResult);
             if (result != VK_SUCCESS)
             {
                 m_buffer = VK_NULL_HANDLE;
@@ -115,14 +130,29 @@ namespace Singularity
                 ThrowVmaError("Creating Vulkan buffer", result);
             }
 
-            try
+            if (hostVisible)
             {
-                Upload(createInfo.initialData);
+                m_mappedData = allocationResult.pMappedData;
+                if (!m_mappedData)
+                {
+                    Release();
+                    throw std::runtime_error("Failed to persistently map a Vulkan host-visible buffer");
+                }
+
+                if (createInfo.initialData)
+                    std::memcpy(m_mappedData, createInfo.initialData, static_cast<size_t>(m_size));
             }
-            catch (...)
+            else
             {
-                Release();
-                throw;
+                try
+                {
+                    Upload(createInfo.initialData);
+                }
+                catch (...)
+                {
+                    Release();
+                    throw;
+                }
             }
 
 #ifndef NDEBUG
@@ -141,7 +171,8 @@ namespace Singularity
               m_allocation(other.m_allocation),
               m_buffer(other.m_buffer),
               m_size(other.m_size),
-              m_usage(other.m_usage)
+              m_usage(other.m_usage),
+              m_mappedData(other.m_mappedData)
         {
             other.m_allocator = nullptr;
             other.m_device = nullptr;
@@ -149,6 +180,7 @@ namespace Singularity
             other.m_buffer = VK_NULL_HANDLE;
             other.m_size = 0;
             other.m_usage = {};
+            other.m_mappedData = nullptr;
         }
 
         Buffer& Buffer::operator=(Buffer&& other) noexcept
@@ -163,6 +195,7 @@ namespace Singularity
                 m_buffer = other.m_buffer;
                 m_size = other.m_size;
                 m_usage = other.m_usage;
+                m_mappedData = other.m_mappedData;
 
                 other.m_allocator = nullptr;
                 other.m_device = nullptr;
@@ -170,6 +203,7 @@ namespace Singularity
                 other.m_buffer = VK_NULL_HANDLE;
                 other.m_size = 0;
                 other.m_usage = {};
+                other.m_mappedData = nullptr;
             }
 
             return *this;
@@ -186,6 +220,7 @@ namespace Singularity
             m_buffer = VK_NULL_HANDLE;
             m_size = 0;
             m_usage = {};
+            m_mappedData = nullptr;
         }
 
         void Buffer::Upload(const void* data)

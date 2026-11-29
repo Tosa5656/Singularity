@@ -9,16 +9,13 @@ namespace Singularity
     {
         namespace
         {
-            Buffer::CreateInfo MakeInvertedVertexBufferCreateInfo(
+            Buffer::CreateInfo MakeVertexBufferCreateInfo(
                 Allocator* allocator,
                 Device* device,
-                std::vector<Vertex>& vertices)
+                const std::vector<Vertex>& vertices)
             {
                 if (vertices.empty())
                     throw std::runtime_error("Cannot create a vertex buffer without vertices");
-
-                for (Vertex& vertex : vertices)
-                    vertex.position.y = -vertex.position.y;
 
                 return Buffer::CreateInfo{
                     allocator,
@@ -31,7 +28,7 @@ namespace Singularity
         }
 
         VertexBuffer::VertexBuffer(Allocator* allocator, Device* device, std::vector<Vertex> vertices)
-            : Buffer(MakeInvertedVertexBufferCreateInfo(allocator, device, vertices)),
+            : Buffer(MakeVertexBufferCreateInfo(allocator, device, vertices)),
               m_vertices(std::move(vertices)) {}
     }
 }

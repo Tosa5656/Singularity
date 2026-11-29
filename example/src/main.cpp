@@ -17,7 +17,7 @@ int main()
     properties.hight_dpi = true;
 
     Singularity::WindowProperties properties2;
-    properties2.title = "Example Game2(Singularity)";
+    properties2.title = "Example Game 2(Singularity)";
     properties2.width = 1280;
     properties2.height = 720;
     properties2.api = Singularity::GraphicsAPI::Vulkan;
