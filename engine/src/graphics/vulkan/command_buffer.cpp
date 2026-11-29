@@ -13,11 +13,13 @@ namespace Singularity
         CommandBuffer::CommandBuffer(const Device* device,
                                      const SwapChain* swapChain,
                                      const GraphicsPipeline* pipeline,
-                                     const VertexBuffer* vertexBuffer)
+                                     const VertexBuffer* vertexBuffer,
+                                     const IndexBuffer* indexBuffer)
             : m_device(device),
               m_swapChain(swapChain),
               m_pipeline(pipeline),
-              m_vertexBuffer(vertexBuffer)
+              m_vertexBuffer(vertexBuffer),
+              m_indexBuffer(indexBuffer)
         {
             if (!device || !device->GetDevice())
                 throw std::runtime_error("Cannot create a command pool without a logical device");
@@ -27,6 +29,8 @@ namespace Singularity
                 throw std::runtime_error("Cannot record commands without a graphics pipeline");
             if (!vertexBuffer || !vertexBuffer->IsValid())
                 throw std::runtime_error("Cannot record commands without a vertex buffer");
+            if (!indexBuffer || !indexBuffer->IsValid())
+                throw std::runtime_error("Cannot record commands without a index buffer");
 
             vk::CommandPoolCreateInfo poolInfo;
             poolInfo.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
@@ -103,7 +107,9 @@ namespace Singularity
 
             const vk::Buffer vertexBufferHandle = m_vertexBuffer->GetBuffer();
             m_commandBuffer.bindVertexBuffers(0, vertexBufferHandle, {0});
-            m_commandBuffer.draw(m_vertexBuffer->GetVertexCount(), 1, 0, 0);
+            const vk::Buffer indexBufferHandle = m_indexBuffer->GetBuffer();
+            m_commandBuffer.bindIndexBuffer(indexBufferHandle, 0, vk::IndexType::eUint32);
+            m_commandBuffer.drawIndexed(m_indexBuffer->GetIndicesCount(), 1, 0, 0, 0);
             m_commandBuffer.endRendering();
 
             TransitionImageLayout(

@@ -2,6 +2,7 @@
 #include "singularity/graphics/window.h"
 #include "singularity/graphics/vertices.h"
 #include <SDL3/SDL.h>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -49,14 +50,30 @@ namespace Singularity
             std::cout << "Loaded OpenGL v" << GLAD_VERSION_MAJOR(version) << "." << GLAD_VERSION_MINOR(version) << std::endl;
             SDL_GL_SetSwapInterval(1);
 
+            int srgbCapable = 0;
+            if (SDL_GL_GetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, &srgbCapable) && !srgbCapable)
+                std::cout << "Warning: OpenGL default framebuffer is not sRGB-capable" << std::endl;
+
+            glEnable(GL_FRAMEBUFFER_SRGB);
+
             std::vector<Vertex> vertices = {
-                {{-0.5f, -0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}},
-                {{ 0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
-                {{ 0.0f,  0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}}
+                {{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}},
+                {{0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
+                {{0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}},
+                {{-0.5f, 0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}}
+            };
+
+            std::vector<uint32_t> indices = {
+                0, 1, 2, 2, 3, 0
             };
 
             m_shader = Shader("shaders/opengl/shader.vert", "shaders/opengl/shader.frag");
             m_vertexBuffer = VertexBuffer(std::move(vertices));
+            m_indexBuffer = IndexBuffer(std::move(indices));
+
+            m_vertexBuffer.BindVertexArray();
+            m_indexBuffer.Bind();
+            VertexBuffer::UnbindVertexArray();
         }
 
         void OpenGLRenderPipeline::Draw()
@@ -77,7 +94,7 @@ namespace Singularity
 
             m_shader.Bind();
             m_vertexBuffer.BindVertexArray();
-            glDrawArrays(GL_TRIANGLES, 0, m_vertexBuffer.GetVertexCount());
+            glDrawElements(GL_TRIANGLES, m_indexBuffer.GetIndicesCount(), GL_UNSIGNED_INT, nullptr);
             VertexBuffer::UnbindVertexArray();
             m_shader.Unbind();
 
@@ -92,6 +109,7 @@ namespace Singularity
                 SDL_GL_MakeCurrent(sdlWindow, static_cast<SDL_GLContext>(m_context));
             }
 
+            m_indexBuffer = IndexBuffer();
             m_vertexBuffer = VertexBuffer();
             m_shader = Shader();
 

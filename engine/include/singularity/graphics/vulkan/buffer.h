@@ -76,6 +76,7 @@ namespace Singularity
             VmaAllocation m_allocation = nullptr;
             VkBuffer m_buffer = VK_NULL_HANDLE;
             vk::DeviceSize m_size = 0;
+            vk::BufferUsageFlags m_usage = {};
         };
     }
 }

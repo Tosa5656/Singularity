@@ -28,12 +28,16 @@ namespace Singularity
             m_swapChain = SwapChain(window, &m_physicalDevice, m_device, m_surface);
             m_shader = Shader(&m_device, "shaders/vulkan/shader.spv");
             m_vertexBuffer = VertexBuffer(&m_allocator, &m_device, {
-                {{0.0f, -0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}},
-                {{0.5f, 0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
-                {{-0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}}
+                {{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}},
+                {{0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
+                {{0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}},
+                {{-0.5f, 0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}}
+            });
+            m_indexBuffer = IndexBuffer(&m_allocator, &m_device, {
+                0, 1, 2, 2, 3, 0
             });
             m_graphicsPipeline = GraphicsPipeline(&m_device, &m_swapChain, &m_shader);
-            m_commandBuffer = CommandBuffer(&m_device, &m_swapChain, &m_graphicsPipeline, &m_vertexBuffer);
+            m_commandBuffer = CommandBuffer(&m_device, &m_swapChain, &m_graphicsPipeline, &m_vertexBuffer, &m_indexBuffer);
             m_syncObjects = SyncObjects(&m_device);
         }
 
@@ -80,7 +84,7 @@ namespace Singularity
                 return;
 
             m_graphicsPipeline = GraphicsPipeline(&m_device, &m_swapChain, &m_shader);
-            m_commandBuffer = CommandBuffer(&m_device, &m_swapChain, &m_graphicsPipeline, &m_vertexBuffer);
+            m_commandBuffer = CommandBuffer(&m_device, &m_swapChain, &m_graphicsPipeline, &m_vertexBuffer, &m_indexBuffer);
 
             if (m_window)
                 m_window->ConsumeFramebufferResize();

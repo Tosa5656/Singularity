@@ -51,7 +51,8 @@ namespace Singularity
             rasterizer.rasterizerDiscardEnable = vk::False;
             rasterizer.polygonMode = vk::PolygonMode::eFill;
             rasterizer.cullMode = vk::CullModeFlagBits::eBack;
-            rasterizer.frontFace = vk::FrontFace::eClockwise;
+            // VertexBuffer inverts Y for Vulkan, so winding becomes counter-clockwise.
+            rasterizer.frontFace = vk::FrontFace::eCounterClockwise;
             rasterizer.depthBiasEnable = vk::False;
             rasterizer.lineWidth = 1.0f;
 

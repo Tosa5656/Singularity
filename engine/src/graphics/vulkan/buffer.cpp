@@ -83,7 +83,8 @@ namespace Singularity
         Buffer::Buffer(const CreateInfo& createInfo)
             : m_allocator(createInfo.allocator ? createInfo.allocator->GetAllocator() : nullptr),
               m_device(createInfo.device),
-              m_size(createInfo.size)
+              m_size(createInfo.size),
+              m_usage(createInfo.usage)
         {
             if (!m_allocator)
                 throw std::runtime_error("Cannot create a Vulkan buffer without a memory allocator");
@@ -139,13 +140,15 @@ namespace Singularity
               m_device(other.m_device),
               m_allocation(other.m_allocation),
               m_buffer(other.m_buffer),
-              m_size(other.m_size)
+              m_size(other.m_size),
+              m_usage(other.m_usage)
         {
             other.m_allocator = nullptr;
             other.m_device = nullptr;
             other.m_allocation = nullptr;
             other.m_buffer = VK_NULL_HANDLE;
             other.m_size = 0;
+            other.m_usage = {};
         }
 
         Buffer& Buffer::operator=(Buffer&& other) noexcept
@@ -159,12 +162,14 @@ namespace Singularity
                 m_allocation = other.m_allocation;
                 m_buffer = other.m_buffer;
                 m_size = other.m_size;
+                m_usage = other.m_usage;
 
                 other.m_allocator = nullptr;
                 other.m_device = nullptr;
                 other.m_allocation = nullptr;
                 other.m_buffer = VK_NULL_HANDLE;
                 other.m_size = 0;
+                other.m_usage = {};
             }
 
             return *this;
@@ -180,6 +185,7 @@ namespace Singularity
             m_allocation = nullptr;
             m_buffer = VK_NULL_HANDLE;
             m_size = 0;
+            m_usage = {};
         }
 
         void Buffer::Upload(const void* data)
@@ -260,11 +266,18 @@ namespace Singularity
             vk::BufferCopy copyRegion(0, 0, m_size);
             commandBuffer.copyBuffer(source, destination, copyRegion);
 
+            const bool isIndexBuffer =
+                (static_cast<VkBufferUsageFlags>(m_usage) & VK_BUFFER_USAGE_INDEX_BUFFER_BIT) != 0;
+
             vk::BufferMemoryBarrier2 bufferBarrier;
             bufferBarrier.srcStageMask = vk::PipelineStageFlagBits2::eTransfer;
             bufferBarrier.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
-            bufferBarrier.dstStageMask = vk::PipelineStageFlagBits2::eVertexInput;
-            bufferBarrier.dstAccessMask = vk::AccessFlagBits2::eVertexAttributeRead;
+            bufferBarrier.dstStageMask = isIndexBuffer
+                ? vk::PipelineStageFlagBits2::eIndexInput
+                : vk::PipelineStageFlagBits2::eVertexInput;
+            bufferBarrier.dstAccessMask = isIndexBuffer
+                ? vk::AccessFlagBits2::eIndexRead
+                : vk::AccessFlagBits2::eVertexAttributeRead;
             bufferBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             bufferBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             bufferBarrier.buffer = destination;

@@ -6,6 +6,7 @@
 
 #include "../render.h"
 #include "../vertices.h"
+#include "indices.h"
 #include <singularitylib_export.h>
 #include <glad/gl.h>
 #include <iostream>
@@ -28,6 +29,7 @@ namespace Singularity
         private:
             void* m_context = nullptr;
             VertexBuffer m_vertexBuffer;
+            IndexBuffer m_indexBuffer;
             Shader m_shader;
         };
     }

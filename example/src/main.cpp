@@ -16,7 +16,16 @@ int main()
     properties.resizable = true;
     properties.hight_dpi = true;
 
+    Singularity::WindowProperties properties2;
+    properties2.title = "Example Game2(Singularity)";
+    properties2.width = 1280;
+    properties2.height = 720;
+    properties2.api = Singularity::GraphicsAPI::Vulkan;
+    properties2.resizable = true;
+    properties2.hight_dpi = true;
+
     Singularity::Window* window = application.CreateWindow(properties);
+    Singularity::Window* window2 = application.CreateWindow(properties2);
 
     while (application.IsRunning())
     {
@@ -24,6 +33,9 @@ int main()
 
         if (!window->IsMinimized())
             window->Update();
+
+        if (!window2->IsMinimized())
+            window2->Update();
     }
 
     application.Destroy();

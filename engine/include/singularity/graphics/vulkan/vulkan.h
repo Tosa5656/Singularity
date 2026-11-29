@@ -18,6 +18,7 @@
 #include "buffer.h"
 #include "command_buffer.h"
 #include "../vertices.h"
+#include "indices.h"
 #include "sync.h"
 #include <singularitylib_export.h>
 #include <SDL3/SDL.h>
@@ -56,6 +57,7 @@ namespace Singularity
             SwapChain m_swapChain;
             Shader m_shader;
             VertexBuffer m_vertexBuffer;
+            IndexBuffer m_indexBuffer;
             GraphicsPipeline m_graphicsPipeline;
             CommandBuffer m_commandBuffer;
             SyncObjects m_syncObjects;
