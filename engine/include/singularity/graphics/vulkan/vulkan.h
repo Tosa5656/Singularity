@@ -6,6 +6,7 @@
 #endif
 
 #include <memory>
+#include <vector>
 
 #include <volk.h>
 
@@ -14,6 +15,7 @@
 #include "surface.h"
 #include "devices.h"
 #include "swapchain.h"
+#include "depth_buffer.h"
 #include "graphics_pipeline.h"
 #include "buffer.h"
 #include "command_buffer.h"
@@ -60,6 +62,7 @@ namespace Singularity
             Allocator m_allocator;
             UniformDescriptorSetLayout m_uniformDescriptorSetLayout;
             SwapChain m_swapChain;
+            std::vector<DepthBuffer> m_depthBuffers;
             Shader m_shader;
             VertexBuffer m_vertexBuffer;
             IndexBuffer m_indexBuffer;

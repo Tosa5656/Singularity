@@ -17,13 +17,15 @@ namespace Singularity
                                      const VertexBuffer* vertexBuffer,
                                      const IndexBuffer* indexBuffer,
                                      const UniformDescriptorSet* uniformDescriptorSet,
+                                     const std::vector<DepthBuffer>* depthBuffers,
                                      uint32_t frameCount)
             : m_device(device),
               m_swapChain(swapChain),
               m_pipeline(pipeline),
               m_vertexBuffer(vertexBuffer),
               m_indexBuffer(indexBuffer),
-              m_uniformDescriptorSet(uniformDescriptorSet)
+              m_uniformDescriptorSet(uniformDescriptorSet),
+              m_depthBuffers(depthBuffers)
         {
             if (!device || !device->GetDevice())
                 throw std::runtime_error("Cannot create a command pool without a logical device");
@@ -37,6 +39,8 @@ namespace Singularity
                 throw std::runtime_error("Cannot record commands without a index buffer");
             if (!uniformDescriptorSet)
                 throw std::runtime_error("Cannot record commands without a uniform descriptor set");
+            if (!depthBuffers || depthBuffers->size() < frameCount)
+                throw std::runtime_error("Cannot record commands without depth buffers");
             if (frameCount == 0)
                 throw std::runtime_error("Cannot create command buffers without frames");
             if (uniformDescriptorSet->GetFrameCount() != frameCount)
@@ -67,10 +71,17 @@ namespace Singularity
             const vk::CommandBuffer commandBufferHandle = commandBuffer;
             if (!commandBufferHandle)
                 throw std::runtime_error("Cannot record commands: command buffer is not allocated");
-            if (!m_swapChain || !m_pipeline || !m_vertexBuffer || !m_indexBuffer || !m_uniformDescriptorSet)
+            if (!m_swapChain || !m_pipeline || !m_vertexBuffer || !m_indexBuffer ||
+                !m_uniformDescriptorSet || !m_depthBuffers)
                 throw std::runtime_error("Cannot record commands: swap chain, pipeline or geometry resources are missing");
             if (imageIndex >= m_swapChain->GetImageCount())
                 throw std::out_of_range("Swap chain image index is out of range");
+            if (frameIndex >= m_depthBuffers->size())
+                throw std::out_of_range("Depth buffer frame index is out of range");
+
+            const DepthBuffer& depthBuffer = m_depthBuffers->at(frameIndex);
+            if (!depthBuffer.IsValid())
+                throw std::runtime_error("Cannot record commands: depth buffer is invalid");
 
             vk::CommandBufferBeginInfo beginInfo;
             commandBuffer.begin(beginInfo);
@@ -85,6 +96,18 @@ namespace Singularity
                 vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                 vk::PipelineStageFlagBits2::eColorAttachmentOutput);
 
+            TransitionDepthImageLayout(
+                commandBuffer,
+                depthBuffer,
+                vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                    vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                vk::PipelineStageFlagBits2::eLateFragmentTests,
+                vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                    vk::PipelineStageFlagBits2::eLateFragmentTests);
+
             vk::ClearValue clearColor = vk::ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f);
 
             vk::RenderingAttachmentInfo attachmentInfo;
@@ -94,6 +117,13 @@ namespace Singularity
             attachmentInfo.storeOp = vk::AttachmentStoreOp::eStore;
             attachmentInfo.clearValue = clearColor;
 
+            vk::RenderingAttachmentInfo depthAttachment;
+            depthAttachment.imageView = static_cast<vk::ImageView>(**depthBuffer.GetImageView());
+            depthAttachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+            depthAttachment.loadOp = vk::AttachmentLoadOp::eClear;
+            depthAttachment.storeOp = vk::AttachmentStoreOp::eDontCare;
+            depthAttachment.clearValue.depthStencil = vk::ClearDepthStencilValue(1.0f, 0);
+
             const vk::Extent2D extent = m_swapChain->GetExtent();
 
             vk::RenderingInfo renderingInfo;
@@ -102,6 +132,7 @@ namespace Singularity
             renderingInfo.layerCount = 1;
             renderingInfo.colorAttachmentCount = 1;
             renderingInfo.pColorAttachments = &attachmentInfo;
+            renderingInfo.pDepthAttachment = &depthAttachment;
 
             commandBuffer.beginRendering(renderingInfo);
             commandBuffer.bindPipeline(
@@ -174,6 +205,34 @@ namespace Singularity
             barrier.subresourceRange.levelCount = 1;
             barrier.subresourceRange.baseArrayLayer = 0;
             barrier.subresourceRange.layerCount = 1;
+
+            vk::DependencyInfo dependencyInfo;
+            dependencyInfo.imageMemoryBarrierCount = 1;
+            dependencyInfo.pImageMemoryBarriers = &barrier;
+            commandBuffer.pipelineBarrier2(dependencyInfo);
+        }
+
+        void CommandBuffer::TransitionDepthImageLayout(vk::raii::CommandBuffer& commandBuffer,
+                                                       const DepthBuffer& depthBuffer,
+                                                       vk::ImageLayout oldLayout,
+                                                       vk::ImageLayout newLayout,
+                                                       vk::AccessFlags2 srcAccessMask,
+                                                       vk::AccessFlags2 dstAccessMask,
+                                                       vk::PipelineStageFlags2 srcStageMask,
+                                                       vk::PipelineStageFlags2 dstStageMask)
+        {
+            vk::ImageMemoryBarrier2 barrier;
+            barrier.srcStageMask = srcStageMask;
+            barrier.srcAccessMask = srcAccessMask;
+            barrier.dstStageMask = dstStageMask;
+            barrier.dstAccessMask = dstAccessMask;
+            barrier.oldLayout = oldLayout;
+            barrier.newLayout = newLayout;
+            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.image = depthBuffer.GetImage();
+            barrier.subresourceRange = vk::ImageSubresourceRange(
+                depthBuffer.GetAspectMask(), 0, 1, 0, 1);
 
             vk::DependencyInfo dependencyInfo;
             dependencyInfo.imageMemoryBarrierCount = 1;

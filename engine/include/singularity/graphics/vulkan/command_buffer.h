@@ -9,6 +9,7 @@
 
 #include "devices.h"
 #include "swapchain.h"
+#include "depth_buffer.h"
 #include "graphics_pipeline.h"
 #include "sync.h"
 #include "../vertices.h"
@@ -33,6 +34,7 @@ namespace Singularity
                                    const VertexBuffer* vertexBuffer,
                                    const IndexBuffer* indexBuffer,
                                    const UniformDescriptorSet* uniformDescriptorSet,
+                                   const std::vector<DepthBuffer>* depthBuffers,
                                    uint32_t frameCount = MaxFramesInFlight);
             ~CommandBuffer() = default;
 
@@ -66,6 +68,14 @@ namespace Singularity
                                        vk::AccessFlags2 dstAccessMask,
                                        vk::PipelineStageFlags2 srcStageMask,
                                        vk::PipelineStageFlags2 dstStageMask);
+            void TransitionDepthImageLayout(vk::raii::CommandBuffer& commandBuffer,
+                                            const DepthBuffer& depthBuffer,
+                                            vk::ImageLayout oldLayout,
+                                            vk::ImageLayout newLayout,
+                                            vk::AccessFlags2 srcAccessMask,
+                                            vk::AccessFlags2 dstAccessMask,
+                                            vk::PipelineStageFlags2 srcStageMask,
+                                            vk::PipelineStageFlags2 dstStageMask);
 
             vk::raii::CommandPool m_commandPool = nullptr;
             std::vector<vk::raii::CommandBuffer> m_commandBuffers;
@@ -76,6 +86,7 @@ namespace Singularity
             const VertexBuffer* m_vertexBuffer = nullptr;
             const IndexBuffer* m_indexBuffer = nullptr;
             const UniformDescriptorSet* m_uniformDescriptorSet = nullptr;
+            const std::vector<DepthBuffer>* m_depthBuffers = nullptr;
         };
     }
 }

@@ -13,7 +13,8 @@ namespace Singularity
         GraphicsPipeline::GraphicsPipeline(const Device* device,
                                            const SwapChain* swapChain,
                                            const Shader* shader,
-                                           vk::DescriptorSetLayout descriptorSetLayout)
+                                           vk::DescriptorSetLayout descriptorSetLayout,
+                                           vk::Format depthFormat)
         {
             if (!device || !device->GetDevice())
                 throw std::runtime_error("Cannot create a graphics pipeline without a logical device");
@@ -62,6 +63,15 @@ namespace Singularity
             multisampling.rasterizationSamples = vk::SampleCountFlagBits::e1;
             multisampling.sampleShadingEnable = vk::False;
 
+            const bool depthEnabled = depthFormat != vk::Format::eUndefined;
+
+            vk::PipelineDepthStencilStateCreateInfo depthStencil;
+            depthStencil.depthTestEnable = depthEnabled ? vk::True : vk::False;
+            depthStencil.depthWriteEnable = depthEnabled ? vk::True : vk::False;
+            depthStencil.depthCompareOp = vk::CompareOp::eLess;
+            depthStencil.depthBoundsTestEnable = vk::False;
+            depthStencil.stencilTestEnable = vk::False;
+
             vk::PipelineColorBlendAttachmentState colorBlendAttachment;
             colorBlendAttachment.blendEnable = vk::False;
             colorBlendAttachment.colorWriteMask =
@@ -105,6 +115,7 @@ namespace Singularity
             pipelineInfo.pViewportState = &viewportState;
             pipelineInfo.pRasterizationState = &rasterizer;
             pipelineInfo.pMultisampleState = &multisampling;
+            pipelineInfo.pDepthStencilState = &depthStencil;
             pipelineInfo.pColorBlendState = &colorBlending;
             pipelineInfo.pDynamicState = &dynamicState;
             pipelineInfo.layout = static_cast<vk::PipelineLayout>(m_pipelineLayout);
@@ -113,6 +124,7 @@ namespace Singularity
             auto& renderingInfo = createInfoChain.get<vk::PipelineRenderingCreateInfo>();
             renderingInfo.colorAttachmentCount = 1;
             renderingInfo.pColorAttachmentFormats = &colorFormat;
+            renderingInfo.depthAttachmentFormat = depthFormat;
 
             m_pipeline = vk::raii::Pipeline(
                 *device->GetDevice(),

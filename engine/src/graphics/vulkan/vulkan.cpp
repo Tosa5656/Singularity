@@ -30,15 +30,45 @@ namespace Singularity
             m_device = Device(m_instance, &m_physicalDevice, m_surface);
             m_allocator = Allocator(m_instance, &m_physicalDevice, &m_device);
             m_swapChain = SwapChain(window, &m_physicalDevice, m_device, m_surface);
+            const vk::Format depthFormat = DepthBuffer::FindDepthFormat(*m_physicalDevice.GetDevice());
+            m_depthBuffers.reserve(MaxFramesInFlight);
+            for (uint32_t index = 0; index < MaxFramesInFlight; ++index)
+                m_depthBuffers.emplace_back(
+                    &m_allocator, &m_device, m_swapChain.GetExtent(), depthFormat);
             m_shader = Shader(&m_device, "shaders/vulkan/shader.spv");
             m_vertexBuffer = VertexBuffer(&m_allocator, &m_device, {
-                {{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f}},
-                {{0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f}},
-                {{0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f}},
-                {{-0.5f, 0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}, {0.0f, 1.0f}}
+                {{-0.5f, -0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {0.0f, 0.0f}},
+                {{ 0.5f, -0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {1.0f, 0.0f}},
+                {{ 0.5f,  0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {1.0f, 1.0f}},
+                {{-0.5f,  0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {0.0f, 1.0f}},
+                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {0.0f, 0.0f}},
+                {{-0.5f, -0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {1.0f, 0.0f}},
+                {{-0.5f,  0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {1.0f, 1.0f}},
+                {{ 0.5f,  0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {0.0f, 1.0f}},
+                {{ 0.5f, -0.5f,  0.5f}, {0.55f, 0.95f, 0.55f}, {0.0f, 0.0f}},
+                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.95f, 0.55f}, {1.0f, 0.0f}},
+                {{ 0.5f,  0.5f, -0.5f}, {0.55f, 0.95f, 0.55f}, {1.0f, 1.0f}},
+                {{ 0.5f,  0.5f,  0.5f}, {0.55f, 0.95f, 0.55f}, {0.0f, 1.0f}},
+                {{-0.5f, -0.5f, -0.5f}, {0.95f, 0.95f, 0.55f}, {0.0f, 0.0f}},
+                {{-0.5f, -0.5f,  0.5f}, {0.95f, 0.95f, 0.55f}, {1.0f, 0.0f}},
+                {{-0.5f,  0.5f,  0.5f}, {0.95f, 0.95f, 0.55f}, {1.0f, 1.0f}},
+                {{-0.5f,  0.5f, -0.5f}, {0.95f, 0.95f, 0.55f}, {0.0f, 1.0f}},
+                {{-0.5f,  0.5f,  0.5f}, {0.85f, 0.85f, 0.85f}, {0.0f, 0.0f}},
+                {{ 0.5f,  0.5f,  0.5f}, {0.85f, 0.85f, 0.85f}, {1.0f, 0.0f}},
+                {{ 0.5f,  0.5f, -0.5f}, {0.85f, 0.85f, 0.85f}, {1.0f, 1.0f}},
+                {{-0.5f,  0.5f, -0.5f}, {0.85f, 0.85f, 0.85f}, {0.0f, 1.0f}},
+                {{-0.5f, -0.5f, -0.5f}, {0.55f, 0.85f, 0.95f}, {0.0f, 0.0f}},
+                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.85f, 0.95f}, {1.0f, 0.0f}},
+                {{ 0.5f, -0.5f,  0.5f}, {0.55f, 0.85f, 0.95f}, {1.0f, 1.0f}},
+                {{-0.5f, -0.5f,  0.5f}, {0.55f, 0.85f, 0.95f}, {0.0f, 1.0f}},
             });
             m_indexBuffer = IndexBuffer(&m_allocator, &m_device, {
-                0, 1, 2, 2, 3, 0
+                0,  1,  2,  2,  3,  0,
+                4,  5,  6,  6,  7,  4,
+                8,  9, 10, 10, 11,  8,
+                12, 13, 14, 14, 15, 12,
+                16, 17, 18, 18, 19, 16,
+                20, 21, 22, 22, 23, 20
             });
 
             m_uniformDescriptorSetLayout = UniformDescriptorSetLayout(&m_device, {
@@ -75,7 +105,8 @@ namespace Singularity
                 &m_device,
                 &m_swapChain,
                 &m_shader,
-                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout());
+                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                depthFormat);
             m_commandBuffers = CommandBuffer(
                 &m_device,
                 &m_swapChain,
@@ -83,6 +114,7 @@ namespace Singularity
                 &m_vertexBuffer,
                 &m_indexBuffer,
                 &m_uniformDescriptorSet,
+                &m_depthBuffers,
                 MaxFramesInFlight);
             m_syncObjects = SyncObjects(&m_device, m_swapChain.GetImageCount());
             m_currentFrame = 0;
@@ -130,11 +162,19 @@ namespace Singularity
             if (!m_swapChain.Recreate())
                 return;
 
+            m_depthBuffers.clear();
+            const vk::Format depthFormat = DepthBuffer::FindDepthFormat(*m_physicalDevice.GetDevice());
+            m_depthBuffers.reserve(MaxFramesInFlight);
+            for (uint32_t index = 0; index < MaxFramesInFlight; ++index)
+                m_depthBuffers.emplace_back(
+                    &m_allocator, &m_device, m_swapChain.GetExtent(), depthFormat);
+
             m_graphicsPipeline = GraphicsPipeline(
                 &m_device,
                 &m_swapChain,
                 &m_shader,
-                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout());
+                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                depthFormat);
             m_commandBuffers = CommandBuffer(
                 &m_device,
                 &m_swapChain,
@@ -142,6 +182,7 @@ namespace Singularity
                 &m_vertexBuffer,
                 &m_indexBuffer,
                 &m_uniformDescriptorSet,
+                &m_depthBuffers,
                 MaxFramesInFlight);
             m_syncObjects.ResizeImages(m_swapChain.GetImageCount());
 
@@ -160,9 +201,12 @@ namespace Singularity
                 return;
 
             const glm::mat4 model = glm::rotate(
-                glm::mat4(1.0f),
-                time * glm::radians(90.0f),
-                glm::vec3(0.0f, 0.0f, 1.0f));
+                glm::rotate(
+                    glm::mat4(1.0f),
+                    time * glm::radians(35.0f),
+                    glm::vec3(1.0f, 0.0f, 0.0f)),
+                time * glm::radians(50.0f),
+                glm::vec3(0.0f, 1.0f, 0.0f));
             const glm::mat4 view = glm::lookAt(
                 glm::vec3(2.0f, 2.0f, 2.0f),
                 glm::vec3(0.0f, 0.0f, 0.0f),
@@ -274,6 +318,7 @@ namespace Singularity
             m_uniformDescriptorSet = UniformDescriptorSet();
             m_texture = Texture();
             m_sampler = Sampler();
+            m_depthBuffers.clear();
 
             RenderPipeline::Destroy();
         }

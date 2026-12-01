@@ -23,7 +23,8 @@ namespace Singularity
             explicit GraphicsPipeline(const Device* device,
                                       const SwapChain* swapChain,
                                       const Shader* shader,
-                                      vk::DescriptorSetLayout descriptorSetLayout = nullptr);
+                                      vk::DescriptorSetLayout descriptorSetLayout = nullptr,
+                                      vk::Format depthFormat = vk::Format::eUndefined);
             ~GraphicsPipeline() = default;
 
             GraphicsPipeline(const GraphicsPipeline&) = delete;

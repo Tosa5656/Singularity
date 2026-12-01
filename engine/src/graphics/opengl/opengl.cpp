@@ -55,17 +55,52 @@ namespace Singularity
             if (SDL_GL_GetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, &srgbCapable) && !srgbCapable)
                 std::cout << "Warning: OpenGL default framebuffer is not sRGB-capable" << std::endl;
 
+            int depthBits = 0;
+            if (SDL_GL_GetAttribute(SDL_GL_DEPTH_SIZE, &depthBits))
+                std::cout << "Created OpenGL depth buffer with " << depthBits << " bit(s)" << std::endl;
+
             glEnable(GL_FRAMEBUFFER_SRGB);
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(GL_LESS);
+            glDepthMask(GL_TRUE);
+            glEnable(GL_CULL_FACE);
+            glCullFace(GL_BACK);
+            glFrontFace(GL_CCW);
 
             std::vector<Vertex> vertices = {
-                {{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f}},
-                {{0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f}},
-                {{0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f}},
-                {{-0.5f, 0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}, {0.0f, 1.0f}}
+                {{-0.5f, -0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {0.0f, 0.0f}},
+                {{ 0.5f, -0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {1.0f, 0.0f}},
+                {{ 0.5f,  0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {1.0f, 1.0f}},
+                {{-0.5f,  0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {0.0f, 1.0f}},
+                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {0.0f, 0.0f}},
+                {{-0.5f, -0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {1.0f, 0.0f}},
+                {{-0.5f,  0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {1.0f, 1.0f}},
+                {{ 0.5f,  0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {0.0f, 1.0f}},
+                {{ 0.5f, -0.5f,  0.5f}, {0.55f, 0.95f, 0.55f}, {0.0f, 0.0f}},
+                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.95f, 0.55f}, {1.0f, 0.0f}},
+                {{ 0.5f,  0.5f, -0.5f}, {0.55f, 0.95f, 0.55f}, {1.0f, 1.0f}},
+                {{ 0.5f,  0.5f,  0.5f}, {0.55f, 0.95f, 0.55f}, {0.0f, 1.0f}},
+                {{-0.5f, -0.5f, -0.5f}, {0.95f, 0.95f, 0.55f}, {0.0f, 0.0f}},
+                {{-0.5f, -0.5f,  0.5f}, {0.95f, 0.95f, 0.55f}, {1.0f, 0.0f}},
+                {{-0.5f,  0.5f,  0.5f}, {0.95f, 0.95f, 0.55f}, {1.0f, 1.0f}},
+                {{-0.5f,  0.5f, -0.5f}, {0.95f, 0.95f, 0.55f}, {0.0f, 1.0f}},
+                {{-0.5f,  0.5f,  0.5f}, {0.85f, 0.85f, 0.85f}, {0.0f, 0.0f}},
+                {{ 0.5f,  0.5f,  0.5f}, {0.85f, 0.85f, 0.85f}, {1.0f, 0.0f}},
+                {{ 0.5f,  0.5f, -0.5f}, {0.85f, 0.85f, 0.85f}, {1.0f, 1.0f}},
+                {{-0.5f,  0.5f, -0.5f}, {0.85f, 0.85f, 0.85f}, {0.0f, 1.0f}},
+                {{-0.5f, -0.5f, -0.5f}, {0.55f, 0.85f, 0.95f}, {0.0f, 0.0f}},
+                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.85f, 0.95f}, {1.0f, 0.0f}},
+                {{ 0.5f, -0.5f,  0.5f}, {0.55f, 0.85f, 0.95f}, {1.0f, 1.0f}},
+                {{-0.5f, -0.5f,  0.5f}, {0.55f, 0.85f, 0.95f}, {0.0f, 1.0f}},
             };
 
             std::vector<uint32_t> indices = {
-                0, 1, 2, 2, 3, 0
+                0,  1,  2,  2,  3,  0,
+                4,  5,  6,  6,  7,  4,
+                8,  9, 10, 10, 11,  8,
+                12, 13, 14, 14, 15, 12,
+                16, 17, 18, 18, 19, 16,
+                20, 21, 22, 22, 23, 20
             };
 
             m_shader = Shader("shaders/opengl/shader.vert", "shaders/opengl/shader.frag");
@@ -111,16 +146,25 @@ namespace Singularity
             }
 
             glClearColor(0.15f, 0.2f, 0.3f, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+            int drawableWidth = 0;
+            int drawableHeight = 0;
+            SDL_GetWindowSizeInPixels(sdlWindow, &drawableWidth, &drawableHeight);
+            if (drawableWidth > 0 && drawableHeight > 0)
+                glViewport(0, 0, drawableWidth, drawableHeight);
 
             static const auto startTime = std::chrono::high_resolution_clock::now();
             const auto currentTime = std::chrono::high_resolution_clock::now();
             const float time = std::chrono::duration<float>(currentTime - startTime).count();
 
             const glm::mat4 model = glm::rotate(
-                glm::mat4(1.0f),
-                time * glm::radians(90.0f),
-                glm::vec3(0.0f, 0.0f, 1.0f));
+                glm::rotate(
+                    glm::mat4(1.0f),
+                    time * glm::radians(35.0f),
+                    glm::vec3(1.0f, 0.0f, 0.0f)),
+                time * glm::radians(50.0f),
+                glm::vec3(0.0f, 1.0f, 0.0f));
             const glm::mat4 view = glm::lookAt(
                 glm::vec3(2.0f, 2.0f, 2.0f),
                 glm::vec3(0.0f, 0.0f, 0.0f),
