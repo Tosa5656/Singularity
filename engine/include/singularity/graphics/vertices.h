@@ -22,6 +22,7 @@ namespace Singularity
     {
         glm::vec3 position;
         glm::vec3 color;
+        glm::vec2 uv;
 
 #ifdef SINGULARITY_ENABLE_VULKAN
         static vk::VertexInputBindingDescription GetBindingDescription()
@@ -34,7 +35,7 @@ namespace Singularity
             return vertexInputBindingDescription;
         }
 
-        static std::array<vk::VertexInputAttributeDescription, 2> GetAttributeDescriptions()
+        static std::array<vk::VertexInputAttributeDescription, 3> GetAttributeDescriptions()
         {
             vk::VertexInputAttributeDescription vertexInputAttributeDescription;
             vertexInputAttributeDescription.location = 0;
@@ -48,7 +49,17 @@ namespace Singularity
             vertexInputAttrAttributeDescription.format = vk::Format::eR32G32B32Sfloat;
             vertexInputAttrAttributeDescription.offset = offsetof(Vertex, color);
 
-            return {vertexInputAttributeDescription, vertexInputAttrAttributeDescription};
+            vk::VertexInputAttributeDescription uvAttributeDescription;
+            uvAttributeDescription.location = 2;
+            uvAttributeDescription.binding = 0;
+            uvAttributeDescription.format = vk::Format::eR32G32Sfloat;
+            uvAttributeDescription.offset = offsetof(Vertex, uv);
+
+            return {
+                vertexInputAttributeDescription,
+                vertexInputAttrAttributeDescription,
+                uvAttributeDescription
+            };
         }
 #endif
     };

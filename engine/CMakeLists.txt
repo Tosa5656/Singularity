@@ -5,13 +5,15 @@ project(SingularityLib VERSION 0.0.1 LANGUAGES C CXX)
 option(SINGULARITY_ENABLE_OPENGL "Enable OpenGL backend" ON)
 option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
 
-set(LIBRARY_SOURCES src/graphics/window.cpp)
+set(LIBRARY_SOURCES src/graphics/window.cpp
+        src/graphics/texture.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/shaders.cpp
         src/graphics/opengl/buffer.cpp
         src/graphics/opengl/vertices.cpp
         src/graphics/opengl/indices.cpp
-        src/graphics/opengl/uniforms.cpp)
+        src/graphics/opengl/uniforms.cpp
+        src/graphics/opengl/texture.cpp)
 set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vertices.cpp
         src/graphics/vulkan/vulkan.cpp
         src/graphics/vulkan/instance.cpp
@@ -24,11 +26,12 @@ set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vertices.cpp
         src/graphics/vulkan/sync.cpp
         src/graphics/vulkan/buffer.cpp
         src/graphics/vulkan/indices.cpp
-        src/graphics/vulkan/uniforms.cpp)
+        src/graphics/vulkan/uniforms.cpp
+        src/graphics/vulkan/texture.cpp)
 
 include(GenerateExportHeader)
 
-add_library(SingularityLib SHARED ${LIBRARY_SOURCES})
+add_library(SingularityLib SHARED ${LIBRARY_SOURCES} src/stb_image.cpp)
 
 generate_export_header(SingularityLib
     EXPORT_MACRO_NAME SINGULARITY_EXPORT
@@ -83,7 +86,14 @@ endif()
 
 if(SINGULARITY_ENABLE_VULKAN)
     message("Vulkan enabled to compile")
-    find_package(Vulkan REQUIRED)
+
+    FetchContent_Declare(
+            VulkanHeaders
+            GIT_REPOSITORY https://github.com/KhronosGroup/vulkan-headers
+            GIT_TAG master
+            GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(VulkanHeaders)
 
     FetchContent_Declare(
             volk
@@ -104,7 +114,7 @@ if(SINGULARITY_ENABLE_VULKAN)
     target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_VULKAN VK_NO_PROTOTYPES VULKAN_HPP_HANDLE_ERROR_OUT_OF_DATE_AS_SUCCESS)
     target_sources(SingularityLib PRIVATE ${LIBRARY_VULKAN_SOURCES})
 
-    target_link_libraries(SingularityLib PUBLIC volk GPUOpen::VulkanMemoryAllocator Vulkan::Vulkan)
+    target_link_libraries(SingularityLib PUBLIC volk GPUOpen::VulkanMemoryAllocator Vulkan::Headers)
 else()
     message("Vulkan disabled to compile")
 endif()

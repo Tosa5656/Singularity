@@ -58,10 +58,10 @@ namespace Singularity
             glEnable(GL_FRAMEBUFFER_SRGB);
 
             std::vector<Vertex> vertices = {
-                {{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}},
-                {{0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
-                {{0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}},
-                {{-0.5f, 0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}}
+                {{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f}},
+                {{0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f}},
+                {{0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f}},
+                {{-0.5f, 0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}, {0.0f, 1.0f}}
             };
 
             std::vector<uint32_t> indices = {
@@ -77,6 +77,20 @@ namespace Singularity
                 GL_DYNAMIC_DRAW
             });
             m_uniformBuffer.BindToShader(m_shader.GetShaderProgramID());
+
+            m_texture = Texture("assets/texture.png");
+            m_sampler = Sampler(Singularity::SamplerCreateInfo{
+                TextureFilter::eLinear,
+                TextureFilter::eLinear,
+                TextureMipmapMode::eLinear,
+                TextureWrap::eRepeat,
+                TextureWrap::eRepeat,
+                TextureWrap::eRepeat,
+                0.0f,
+                1000.0f,
+                16.0f,
+                TextureCompareOp::eNone
+            });
 
             m_vertexBuffer.BindVertexArray();
             m_indexBuffer.Bind();
@@ -125,10 +139,13 @@ namespace Singularity
             m_shader.Bind();
             m_uniformBuffer.Update(ubo);
             m_uniformBuffer.Bind();
+            m_texture.Bind(1, m_sampler);
 
             m_vertexBuffer.BindVertexArray();
             glDrawElements(GL_TRIANGLES, m_indexBuffer.GetIndicesCount(), GL_UNSIGNED_INT, nullptr);
             VertexBuffer::UnbindVertexArray();
+            Texture::Unbind(1, m_texture.GetTarget());
+            Sampler::Unbind(1);
             m_shader.Unbind();
 
             SDL_GL_SwapWindow(sdlWindow);
@@ -145,6 +162,8 @@ namespace Singularity
             m_indexBuffer = IndexBuffer();
             m_vertexBuffer = VertexBuffer();
             m_uniformBuffer = UniformBuffer();
+            m_texture = Texture();
+            m_sampler = Sampler();
             m_shader = Shader();
 
             if (m_context)

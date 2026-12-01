@@ -2,6 +2,7 @@
 
 #include "graphics/window.h"
 #include "graphics/vertices.h"
+#include "graphics/texture.h"
 
 #ifdef SINGULARITY_ENABLE_OPENGL
 #include "graphics/opengl/opengl.h"

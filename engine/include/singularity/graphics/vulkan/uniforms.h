@@ -22,6 +22,9 @@ namespace Singularity
 {
     namespace Vulkan
     {
+        class Texture;
+        class Sampler;
+
         struct SINGULARITY_EXPORT DescriptorBindingCreateInfo
         {
             uint32_t binding = 0;
@@ -93,6 +96,9 @@ namespace Singularity
             UniformDescriptorSetLayout& operator=(UniformDescriptorSetLayout&&) noexcept = default;
 
             [[nodiscard]] static DescriptorBindingCreateInfo DefaultUniformBinding();
+            [[nodiscard]] static DescriptorBindingCreateInfo DefaultTextureBinding(
+                uint32_t binding = 1,
+                vk::ShaderStageFlags stageFlags = vk::ShaderStageFlagBits::eFragment);
             [[nodiscard]] const std::vector<DescriptorBindingCreateInfo>& GetBindings() const noexcept
             {
                 return m_bindings;
@@ -123,6 +129,11 @@ namespace Singularity
                             uint32_t arrayElement = 0,
                             vk::DeviceSize offset = 0,
                             vk::DeviceSize range = vk::WholeSize);
+
+            void BindTexture(uint32_t binding,
+                             const Texture* texture,
+                             const Sampler* sampler,
+                             uint32_t arrayElement = 0);
 
             [[nodiscard]] vk::DescriptorSet GetDescriptorSet(uint32_t frameIndex = 0) const;
             [[nodiscard]] uint32_t GetFrameCount() const noexcept

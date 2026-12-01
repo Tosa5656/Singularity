@@ -125,3 +125,6 @@ compile_shaders(
             vertex:vertMain
             fragment:fragMain
 )
+
+file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/bin/assets")
+file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets/" DESTINATION "${CMAKE_SOURCE_DIR}/bin/assets")

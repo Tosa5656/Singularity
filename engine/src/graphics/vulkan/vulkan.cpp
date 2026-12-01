@@ -2,8 +2,11 @@
 #include "singularity/graphics/window.h"
 
 #include <chrono>
+#include <cstdint>
+#include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 namespace Singularity
 {
@@ -29,16 +32,19 @@ namespace Singularity
             m_swapChain = SwapChain(window, &m_physicalDevice, m_device, m_surface);
             m_shader = Shader(&m_device, "shaders/vulkan/shader.spv");
             m_vertexBuffer = VertexBuffer(&m_allocator, &m_device, {
-                {{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}},
-                {{0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}},
-                {{0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}},
-                {{-0.5f, 0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}}
+                {{-0.5f, -0.5f, 0.0f}, {1.0f, 0.0f, 0.0f}, {0.0f, 0.0f}},
+                {{0.5f, -0.5f, 0.0f}, {0.0f, 1.0f, 0.0f}, {1.0f, 0.0f}},
+                {{0.5f, 0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 1.0f}},
+                {{-0.5f, 0.5f, 0.0f}, {1.0f, 1.0f, 1.0f}, {0.0f, 1.0f}}
             });
             m_indexBuffer = IndexBuffer(&m_allocator, &m_device, {
                 0, 1, 2, 2, 3, 0
             });
 
-            m_uniformDescriptorSetLayout = UniformDescriptorSetLayout(&m_device);
+            m_uniformDescriptorSetLayout = UniformDescriptorSetLayout(&m_device, {
+                UniformDescriptorSetLayout::DefaultUniformBinding(),
+                UniformDescriptorSetLayout::DefaultTextureBinding(1)
+            });
             m_uniformBuffer = UniformBuffer(UniformBufferCreateInfo{
                 &m_allocator,
                 &m_device,
@@ -46,10 +52,24 @@ namespace Singularity
                 vk::BufferUsageFlagBits::eUniformBuffer,
                 MaxFramesInFlight
             });
+            m_texture = Texture(&m_allocator, &m_device, "assets/texture.png");
+            m_sampler = Sampler(&m_device, Singularity::SamplerCreateInfo{
+                TextureFilter::eLinear,
+                TextureFilter::eLinear,
+                TextureMipmapMode::eLinear,
+                TextureWrap::eRepeat,
+                TextureWrap::eRepeat,
+                TextureWrap::eRepeat,
+                0.0f,
+                1000.0f,
+                16.0f,
+                TextureCompareOp::eNone
+            });
             m_uniformDescriptorSet = UniformDescriptorSet(
                 &m_device, &m_uniformDescriptorSetLayout, MaxFramesInFlight);
             m_uniformDescriptorSet.BindBuffer(
                 0, &m_uniformBuffer, 0, 0, sizeof(UniformBufferObject));
+            m_uniformDescriptorSet.BindTexture(1, &m_texture, &m_sampler);
 
             m_graphicsPipeline = GraphicsPipeline(
                 &m_device,
@@ -250,6 +270,10 @@ namespace Singularity
         {
             if (m_device.GetDevice())
                 m_device.GetDevice()->waitIdle();
+
+            m_uniformDescriptorSet = UniformDescriptorSet();
+            m_texture = Texture();
+            m_sampler = Sampler();
 
             RenderPipeline::Destroy();
         }

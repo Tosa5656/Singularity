@@ -1,4 +1,5 @@
 #include "singularity/graphics/vulkan/uniforms.h"
+#include "singularity/graphics/vulkan/texture.h"
 
 #include <algorithm>
 #include <cstring>
@@ -75,6 +76,18 @@ namespace Singularity
                 vk::DescriptorType::eUniformBuffer,
                 1,
                 vk::ShaderStageFlagBits::eVertex
+            };
+        }
+
+        DescriptorBindingCreateInfo UniformDescriptorSetLayout::DefaultTextureBinding(
+            uint32_t binding,
+            vk::ShaderStageFlags stageFlags)
+        {
+            return DescriptorBindingCreateInfo{
+                binding,
+                vk::DescriptorType::eCombinedImageSampler,
+                1,
+                stageFlags
             };
         }
 
@@ -233,6 +246,58 @@ namespace Singularity
                 descriptorWrite.descriptorType = bindingInfo->type;
                 descriptorWrite.descriptorCount = 1;
                 descriptorWrite.pBufferInfo = &bufferInfo;
+
+                m_device->GetDevice()->updateDescriptorSets(descriptorWrite, {});
+            }
+        }
+
+        void UniformDescriptorSet::BindTexture(uint32_t binding,
+                                               const Texture* texture,
+                                               const Sampler* sampler,
+                                               uint32_t arrayElement)
+        {
+            if (!m_device || !m_device->GetDevice() || m_descriptorSets.empty())
+                throw std::runtime_error("Cannot bind a texture to an uninitialized descriptor set");
+            if (!texture || !texture->IsValid())
+                throw std::runtime_error("Cannot bind an invalid texture to a descriptor set");
+            if (!sampler || !sampler->IsValid())
+                throw std::runtime_error("Cannot bind an invalid sampler to a descriptor set");
+            if (!m_layout)
+                throw std::runtime_error("Cannot bind a texture without a descriptor set layout");
+
+            const DescriptorBindingCreateInfo* bindingInfo = nullptr;
+            for (const DescriptorBindingCreateInfo& candidate : m_layout->GetBindings())
+            {
+                if (candidate.binding == binding)
+                {
+                    bindingInfo = &candidate;
+                    break;
+                }
+            }
+            if (!bindingInfo)
+                throw std::runtime_error("Descriptor binding is not declared in the layout");
+            if (bindingInfo->type != vk::DescriptorType::eCombinedImageSampler &&
+                bindingInfo->type != vk::DescriptorType::eSampledImage)
+            {
+                throw std::runtime_error("Declared descriptor binding is not a texture binding");
+            }
+            if (arrayElement >= bindingInfo->descriptorCount)
+                throw std::runtime_error("Descriptor array element is out of range");
+
+            const vk::DescriptorImageInfo imageInfo(
+                sampler->GetSampler(),
+                **texture->GetImageView(),
+                texture->GetLayout());
+
+            for (vk::raii::DescriptorSet& descriptorSet : m_descriptorSets)
+            {
+                vk::WriteDescriptorSet descriptorWrite;
+                descriptorWrite.dstSet = *descriptorSet;
+                descriptorWrite.dstBinding = binding;
+                descriptorWrite.dstArrayElement = arrayElement;
+                descriptorWrite.descriptorType = bindingInfo->type;
+                descriptorWrite.descriptorCount = 1;
+                descriptorWrite.pImageInfo = &imageInfo;
 
                 m_device->GetDevice()->updateDescriptorSets(descriptorWrite, {});
             }

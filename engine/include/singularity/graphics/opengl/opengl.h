@@ -8,6 +8,7 @@
 #include "../vertices.h"
 #include "indices.h"
 #include "uniforms.h"
+#include "texture.h"
 #include <singularitylib_export.h>
 #include <glad/gl.h>
 #include <iostream>
@@ -33,6 +34,8 @@ namespace Singularity
             VertexBuffer m_vertexBuffer;
             IndexBuffer m_indexBuffer;
             UniformBuffer m_uniformBuffer;
+            Texture m_texture;
+            Sampler m_sampler;
             Shader m_shader;
         };
     }

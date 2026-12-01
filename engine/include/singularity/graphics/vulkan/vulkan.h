@@ -21,6 +21,7 @@
 #include "indices.h"
 #include "../uniforms.h"
 #include "uniforms.h"
+#include "texture.h"
 #include "sync.h"
 #include <singularitylib_export.h>
 #include <SDL3/SDL.h>
@@ -63,6 +64,8 @@ namespace Singularity
             VertexBuffer m_vertexBuffer;
             IndexBuffer m_indexBuffer;
             UniformBuffer m_uniformBuffer;
+            Texture m_texture;
+            Sampler m_sampler;
             UniformDescriptorSet m_uniformDescriptorSet;
             GraphicsPipeline m_graphicsPipeline;
             CommandBuffer m_commandBuffers;

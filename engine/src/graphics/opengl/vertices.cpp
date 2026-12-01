@@ -50,6 +50,10 @@ namespace Singularity
                                   reinterpret_cast<const void*>(offsetof(Vertex, color)));
             glEnableVertexAttribArray(1);
 
+            glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(Vertex),
+                                  reinterpret_cast<const void*>(offsetof(Vertex, uv)));
+            glEnableVertexAttribArray(2);
+
             glBindVertexArray(0);
             Unbind(GetTarget());
 
