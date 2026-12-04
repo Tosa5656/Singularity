@@ -6,11 +6,14 @@
 #endif
 
 #include <memory>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <volk.h>
 
 #include "../render.h"
+#include "../scene_render.h"
 #include "instance.h"
 #include "surface.h"
 #include "devices.h"
@@ -52,8 +55,44 @@ namespace Singularity
             void Draw() override;
             void Destroy() override;
         private:
+            struct SceneMesh
+            {
+                VertexBuffer vertexBuffer;
+                IndexBuffer indexBuffer;
+                uint64_t revision = 0;
+                uint64_t lastUsedFrame = 0;
+            };
+
+            struct SceneMaterial
+            {
+                std::string texturePath;
+                std::shared_ptr<Texture> texture;
+                bool textureBound = false;
+                std::unique_ptr<UniformDescriptorSet> descriptorSet;
+                uint64_t lastUsedFrame = 0;
+            };
+
+            struct SceneTexture
+            {
+                std::shared_ptr<Texture> texture;
+                bool attempted = false;
+                bool warned = false;
+                uint64_t lastUsedFrame = 0;
+                uint64_t retryFrame = 0;
+            };
+
             void RefreshSwapChain();
-            void UpdateUniformBuffer(uint32_t frameIndex = 0);
+            void UpdateSceneUniformBuffers(uint32_t frameIndex,
+                                           const SceneDrawData& sceneData,
+                                           const vk::Extent2D& extent);
+            SceneMesh& GetOrCreateSceneMesh(const MeshData& mesh);
+            SceneMaterial& GetOrCreateSceneMaterial(const MeshData& mesh);
+            SceneMaterial& GetFallbackSceneMaterial();
+            std::shared_ptr<Texture> GetOrCreateSceneTexture(const std::string& path);
+            void CreateSceneUniformBuffer(uint32_t capacity);
+            void GrowSceneUniformBuffer(uint32_t requiredCapacity);
+            void RebindSceneUniformBuffers();
+            void EvictUnusedSceneResources();
 
             Instance* m_instance = nullptr;
             Surface m_surface;
@@ -61,18 +100,26 @@ namespace Singularity
             Device m_device;
             Allocator m_allocator;
             UniformDescriptorSetLayout m_uniformDescriptorSetLayout;
+            vk::raii::DescriptorPool m_sceneDescriptorPool = nullptr;
             SwapChain m_swapChain;
             std::vector<DepthBuffer> m_depthBuffers;
             Shader m_shader;
-            VertexBuffer m_vertexBuffer;
-            IndexBuffer m_indexBuffer;
             UniformBuffer m_uniformBuffer;
             Texture m_texture;
             Sampler m_sampler;
-            UniformDescriptorSet m_uniformDescriptorSet;
             GraphicsPipeline m_graphicsPipeline;
+            GraphicsPipeline m_transparentPipeline;
             CommandBuffer m_commandBuffers;
             SyncObjects m_syncObjects;
+            SceneDrawData m_sceneData;
+            std::unordered_map<uint32_t, SceneMesh> m_sceneMeshes;
+            std::unordered_map<uint32_t, SceneMaterial> m_sceneMaterials;
+            std::unordered_map<std::string, SceneTexture> m_sceneTextures;
+            SceneMaterial m_fallbackSceneMaterial;
+            std::vector<MeshDrawCommand> m_sceneDraws;
+            vk::DeviceSize m_sceneUniformStride = 0;
+            uint32_t m_sceneUniformCapacity = 0;
+            uint64_t m_frameCounter = 0;
             uint32_t m_currentFrame = 0;
         };
     }

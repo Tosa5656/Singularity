@@ -1,17 +1,33 @@
 #include "singularity/graphics/vulkan/vulkan.h"
 #include "singularity/graphics/window.h"
 
-#include <chrono>
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
-#include <vector>
 
 namespace Singularity
 {
     namespace Vulkan
     {
+        namespace
+        {
+            constexpr uint32_t kInitialSceneUniformCapacity = 256;
+            constexpr uint32_t kMaxSceneMaterials = 4096;
+            constexpr uint64_t kGpuCacheGraceFrames = 120;
+            constexpr uint64_t kTextureRetryFrames = 120;
+
+            vk::DeviceSize AlignUp(vk::DeviceSize value, vk::DeviceSize alignment)
+            {
+                if (alignment == 0)
+                    return value;
+
+                return ((value + alignment - 1) / alignment) * alignment;
+            }
+        }
+
         VulkanRenderPipeline::VulkanRenderPipeline() = default;
 
         VulkanRenderPipeline::~VulkanRenderPipeline() = default;
@@ -36,52 +52,34 @@ namespace Singularity
                 m_depthBuffers.emplace_back(
                     &m_allocator, &m_device, m_swapChain.GetExtent(), depthFormat);
             m_shader = Shader(&m_device, "shaders/vulkan/shader.spv");
-            m_vertexBuffer = VertexBuffer(&m_allocator, &m_device, {
-                {{-0.5f, -0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {0.0f, 0.0f}, { 0.0f,  0.0f,  1.0f}},
-                {{ 0.5f, -0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {1.0f, 0.0f}, { 0.0f,  0.0f,  1.0f}},
-                {{ 0.5f,  0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {1.0f, 1.0f}, { 0.0f,  0.0f,  1.0f}},
-                {{-0.5f,  0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {0.0f, 1.0f}, { 0.0f,  0.0f,  1.0f}},
-                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {0.0f, 0.0f}, { 0.0f,  0.0f, -1.0f}},
-                {{-0.5f, -0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {1.0f, 0.0f}, { 0.0f,  0.0f, -1.0f}},
-                {{-0.5f,  0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {1.0f, 1.0f}, { 0.0f,  0.0f, -1.0f}},
-                {{ 0.5f,  0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {0.0f, 1.0f}, { 0.0f,  0.0f, -1.0f}},
-                {{ 0.5f, -0.5f,  0.5f}, {0.55f, 0.95f, 0.55f}, {0.0f, 0.0f}, { 1.0f,  0.0f,  0.0f}},
-                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.95f, 0.55f}, {1.0f, 0.0f}, { 1.0f,  0.0f,  0.0f}},
-                {{ 0.5f,  0.5f, -0.5f}, {0.55f, 0.95f, 0.55f}, {1.0f, 1.0f}, { 1.0f,  0.0f,  0.0f}},
-                {{ 0.5f,  0.5f,  0.5f}, {0.55f, 0.95f, 0.55f}, {0.0f, 1.0f}, { 1.0f,  0.0f,  0.0f}},
-                {{-0.5f, -0.5f, -0.5f}, {0.95f, 0.95f, 0.55f}, {0.0f, 0.0f}, {-1.0f,  0.0f,  0.0f}},
-                {{-0.5f, -0.5f,  0.5f}, {0.95f, 0.95f, 0.55f}, {1.0f, 0.0f}, {-1.0f,  0.0f,  0.0f}},
-                {{-0.5f,  0.5f,  0.5f}, {0.95f, 0.95f, 0.55f}, {1.0f, 1.0f}, {-1.0f,  0.0f,  0.0f}},
-                {{-0.5f,  0.5f, -0.5f}, {0.95f, 0.95f, 0.55f}, {0.0f, 1.0f}, {-1.0f,  0.0f,  0.0f}},
-                {{-0.5f,  0.5f,  0.5f}, {0.85f, 0.85f, 0.85f}, {0.0f, 0.0f}, { 0.0f,  1.0f,  0.0f}},
-                {{ 0.5f,  0.5f,  0.5f}, {0.85f, 0.85f, 0.85f}, {1.0f, 0.0f}, { 0.0f,  1.0f,  0.0f}},
-                {{ 0.5f,  0.5f, -0.5f}, {0.85f, 0.85f, 0.85f}, {1.0f, 1.0f}, { 0.0f,  1.0f,  0.0f}},
-                {{-0.5f,  0.5f, -0.5f}, {0.85f, 0.85f, 0.85f}, {0.0f, 1.0f}, { 0.0f,  1.0f,  0.0f}},
-                {{-0.5f, -0.5f, -0.5f}, {0.55f, 0.85f, 0.95f}, {0.0f, 0.0f}, { 0.0f, -1.0f,  0.0f}},
-                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.85f, 0.95f}, {1.0f, 0.0f}, { 0.0f, -1.0f,  0.0f}},
-                {{ 0.5f, -0.5f,  0.5f}, {0.55f, 0.85f, 0.95f}, {1.0f, 1.0f}, { 0.0f, -1.0f,  0.0f}},
-                {{-0.5f, -0.5f,  0.5f}, {0.55f, 0.85f, 0.95f}, {0.0f, 1.0f}, { 0.0f, -1.0f,  0.0f}},
-            });
-            m_indexBuffer = IndexBuffer(&m_allocator, &m_device, {
-                0,  1,  2,  2,  3,  0,
-                4,  5,  6,  6,  7,  4,
-                8,  9, 10, 10, 11,  8,
-                12, 13, 14, 14, 15, 12,
-                16, 17, 18, 18, 19, 16,
-                20, 21, 22, 22, 23, 20
-            });
 
             m_uniformDescriptorSetLayout = UniformDescriptorSetLayout(&m_device, {
                 UniformDescriptorSetLayout::DefaultUniformBinding(),
                 UniformDescriptorSetLayout::DefaultTextureBinding(1)
             });
-            m_uniformBuffer = UniformBuffer(UniformBufferCreateInfo{
-                &m_allocator,
-                &m_device,
-                sizeof(UniformBufferObject),
-                vk::BufferUsageFlagBits::eUniformBuffer,
-                MaxFramesInFlight
-            });
+
+            const vk::PhysicalDeviceLimits limits =
+                m_physicalDevice.GetDevice()->getProperties().limits;
+            const vk::DeviceSize uniformAlignment =
+                std::max<vk::DeviceSize>(1, limits.minUniformBufferOffsetAlignment);
+            m_sceneUniformStride = AlignUp(
+                static_cast<vk::DeviceSize>(sizeof(UniformBufferObject)), uniformAlignment);
+
+            const uint32_t maxDescriptorSets = (kMaxSceneMaterials + 1) * MaxFramesInFlight;
+            const std::array<vk::DescriptorPoolSize, 2> poolSizes = {
+                vk::DescriptorPoolSize{vk::DescriptorType::eUniformBufferDynamic, maxDescriptorSets},
+                vk::DescriptorPoolSize{vk::DescriptorType::eCombinedImageSampler, maxDescriptorSets}
+            };
+
+            vk::DescriptorPoolCreateInfo poolInfo;
+            poolInfo.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet;
+            poolInfo.maxSets = maxDescriptorSets;
+            poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
+            poolInfo.pPoolSizes = poolSizes.data();
+            m_sceneDescriptorPool = vk::raii::DescriptorPool(*m_device.GetDevice(), poolInfo);
+
+            CreateSceneUniformBuffer(kInitialSceneUniformCapacity);
+
             m_texture = Texture(&m_allocator, &m_device, "assets/texture.png");
             m_sampler = Sampler(&m_device, Singularity::SamplerCreateInfo{
                 TextureFilter::eLinear,
@@ -95,27 +93,28 @@ namespace Singularity
                 16.0f,
                 TextureCompareOp::eNone
             });
-            m_uniformDescriptorSet = UniformDescriptorSet(
-                &m_device, &m_uniformDescriptorSetLayout, MaxFramesInFlight);
-            m_uniformDescriptorSet.BindBuffer(
-                0, &m_uniformBuffer, 0, 0, sizeof(UniformBufferObject));
-            m_uniformDescriptorSet.BindTexture(1, &m_texture, &m_sampler);
 
             m_graphicsPipeline = GraphicsPipeline(
                 &m_device,
                 &m_swapChain,
                 &m_shader,
                 **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
-                depthFormat);
+                depthFormat,
+                false);
+            m_transparentPipeline = GraphicsPipeline(
+                &m_device,
+                &m_swapChain,
+                &m_shader,
+                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                depthFormat,
+                true);
             m_commandBuffers = CommandBuffer(
                 &m_device,
                 &m_swapChain,
                 &m_graphicsPipeline,
-                &m_vertexBuffer,
-                &m_indexBuffer,
-                &m_uniformDescriptorSet,
                 &m_depthBuffers,
-                MaxFramesInFlight);
+                MaxFramesInFlight,
+                &m_transparentPipeline);
             m_syncObjects = SyncObjects(&m_device, m_swapChain.GetImageCount());
             m_currentFrame = 0;
         }
@@ -156,11 +155,12 @@ namespace Singularity
             if (m_device.GetDevice())
                 m_device.GetDevice()->waitIdle();
 
-            m_commandBuffers = CommandBuffer();
-            m_graphicsPipeline = GraphicsPipeline();
-
             if (!m_swapChain.Recreate())
                 return;
+
+            m_commandBuffers = CommandBuffer();
+            m_graphicsPipeline = GraphicsPipeline();
+            m_transparentPipeline = GraphicsPipeline();
 
             m_depthBuffers.clear();
             const vk::Format depthFormat = DepthBuffer::FindDepthFormat(*m_physicalDevice.GetDevice());
@@ -174,58 +174,309 @@ namespace Singularity
                 &m_swapChain,
                 &m_shader,
                 **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
-                depthFormat);
+                depthFormat,
+                false);
+            m_transparentPipeline = GraphicsPipeline(
+                &m_device,
+                &m_swapChain,
+                &m_shader,
+                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                depthFormat,
+                true);
             m_commandBuffers = CommandBuffer(
                 &m_device,
                 &m_swapChain,
                 &m_graphicsPipeline,
-                &m_vertexBuffer,
-                &m_indexBuffer,
-                &m_uniformDescriptorSet,
                 &m_depthBuffers,
-                MaxFramesInFlight);
+                MaxFramesInFlight,
+                &m_transparentPipeline);
             m_syncObjects.ResizeImages(m_swapChain.GetImageCount());
 
             if (m_window)
                 m_window->ConsumeFramebufferResize();
         }
 
-        void VulkanRenderPipeline::UpdateUniformBuffer(uint32_t frameIndex)
+        void VulkanRenderPipeline::UpdateSceneUniformBuffers(uint32_t frameIndex,
+                                                             const SceneDrawData& sceneData,
+                                                             const vk::Extent2D& extent)
         {
-            static const auto startTime = std::chrono::high_resolution_clock::now();
-            const auto currentTime = std::chrono::high_resolution_clock::now();
-            const float time = std::chrono::duration<float>(currentTime - startTime).count();
-
-            const vk::Extent2D extent = m_swapChain.GetExtent();
             if (extent.width == 0 || extent.height == 0)
                 return;
 
-            const glm::mat4 model = glm::rotate(
-                glm::rotate(
-                    glm::mat4(1.0f),
-                    time * glm::radians(35.0f),
-                    glm::vec3(1.0f, 0.0f, 0.0f)),
-                time * glm::radians(50.0f),
-                glm::vec3(0.0f, 1.0f, 0.0f));
-            const glm::mat4 view = glm::lookAt(
-                glm::vec3(2.0f, 2.0f, 2.0f),
-                glm::vec3(0.0f, 0.0f, 0.0f),
-                glm::vec3(0.0f, 0.0f, 1.0f));
-            const glm::mat4 projection = glm::perspective(
-                glm::radians(45.0f),
-                static_cast<float>(extent.width) / static_cast<float>(extent.height),
-                0.1f,
-                10.0f);
+            UniformBufferObject base{};
+            base.view = sceneData.view;
+            base.projection = sceneData.projection;
+            base.viewPosition = glm::vec4(sceneData.cameraPosition, 1.0f);
+            FillLightData(base, sceneData.lights);
 
-            UniformBufferObject ubo{};
-            ubo.model = model;
-            ubo.view = view;
-            ubo.projection = projection;
-            ubo.normalMatrix = glm::transpose(glm::inverse(ubo.model));
-            ubo.lightColor = glm::vec3(1.0f, 1.0f, 1.0f);
-            ubo.lightPosition = glm::vec3(0.0f, 0.0f, 3.0f);
-            ubo.viewPosition = glm::vec3(glm::inverse(view)[3]);
-            m_uniformBuffer.Update(frameIndex, ubo);
+            size_t meshCount = 0;
+            for (const MeshData& mesh : sceneData.meshes)
+            {
+                if (mesh.vertices && mesh.indices &&
+                    !mesh.vertices->empty() && !mesh.indices->empty())
+                    ++meshCount;
+            }
+
+            if (meshCount > m_sceneUniformCapacity)
+                GrowSceneUniformBuffer(static_cast<uint32_t>(meshCount));
+
+            m_sceneDraws.clear();
+            m_sceneDraws.reserve(meshCount);
+
+            for (const MeshData& mesh : sceneData.meshes)
+            {
+                if (!mesh.vertices || !mesh.indices ||
+                    mesh.vertices->empty() || mesh.indices->empty())
+                    continue;
+
+                UniformBufferObject ubo = base;
+                ubo.model = mesh.model;
+                ubo.normalMatrix = glm::transpose(glm::inverse(mesh.model));
+                ubo.color = mesh.color;
+                ubo.materialAmbient = glm::vec4(mesh.ambient, 1.0f);
+                ubo.materialSpecular = glm::vec4(mesh.specular, mesh.shininess);
+
+                const vk::DeviceSize offset =
+                    static_cast<vk::DeviceSize>(m_sceneDraws.size()) * m_sceneUniformStride;
+                if (offset + sizeof(UniformBufferObject) > m_uniformBuffer.GetSize())
+                    break;
+
+                m_uniformBuffer.UpdateAt(frameIndex, offset, &ubo, sizeof(UniformBufferObject));
+
+                SceneMesh& sceneMesh = GetOrCreateSceneMesh(mesh);
+                SceneMaterial& material = GetOrCreateSceneMaterial(mesh);
+
+                MeshDrawCommand draw;
+                draw.vertexBuffer = &sceneMesh.vertexBuffer;
+                draw.indexBuffer = &sceneMesh.indexBuffer;
+                draw.descriptorSet = material.descriptorSet.get();
+                draw.dynamicOffset = static_cast<uint32_t>(offset);
+                draw.transparent = mesh.renderQueue >= kTransparentQueue;
+                m_sceneDraws.push_back(draw);
+            }
+        }
+
+        VulkanRenderPipeline::SceneMesh& VulkanRenderPipeline::GetOrCreateSceneMesh(const MeshData& mesh)
+        {
+            SceneMesh& sceneMesh = m_sceneMeshes[mesh.meshId];
+            sceneMesh.lastUsedFrame = m_frameCounter;
+
+            if (sceneMesh.vertexBuffer.IsValid() && sceneMesh.revision == mesh.revision)
+                return sceneMesh;
+
+            if (!mesh.vertices || !mesh.indices)
+            {
+                sceneMesh.vertexBuffer = VertexBuffer();
+                sceneMesh.indexBuffer = IndexBuffer();
+                sceneMesh.revision = mesh.revision;
+                return sceneMesh;
+            }
+
+            sceneMesh.vertexBuffer = VertexBuffer(&m_allocator, &m_device, *mesh.vertices);
+            sceneMesh.indexBuffer = IndexBuffer(&m_allocator, &m_device, *mesh.indices);
+            sceneMesh.revision = mesh.revision;
+
+            return sceneMesh;
+        }
+
+        VulkanRenderPipeline::SceneMaterial& VulkanRenderPipeline::GetOrCreateSceneMaterial(const MeshData& mesh)
+        {
+            auto found = m_sceneMaterials.find(mesh.materialId);
+            if (found == m_sceneMaterials.end() && m_sceneMaterials.size() >= kMaxSceneMaterials)
+            {
+                static bool warned = false;
+                if (!warned)
+                {
+                    std::cerr << "Warning: scene uses more than " << kMaxSceneMaterials
+                              << " materials; extra materials use the default texture" << std::endl;
+                    warned = true;
+                }
+                return GetFallbackSceneMaterial();
+            }
+
+            SceneMaterial& material = found != m_sceneMaterials.end()
+                ? found->second
+                : m_sceneMaterials[mesh.materialId];
+            material.lastUsedFrame = m_frameCounter;
+
+            if (!material.descriptorSet)
+            {
+                material.descriptorSet = std::make_unique<UniformDescriptorSet>(
+                    &m_device,
+                    &m_uniformDescriptorSetLayout,
+                    *m_sceneDescriptorPool,
+                    MaxFramesInFlight);
+                material.descriptorSet->BindBuffer(
+                    0, &m_uniformBuffer, 0, 0, sizeof(UniformBufferObject));
+                material.textureBound = false;
+            }
+
+            if (!material.textureBound || material.texturePath != mesh.texturePath)
+            {
+                material.texturePath = mesh.texturePath;
+                material.texture = GetOrCreateSceneTexture(mesh.texturePath);
+
+                const Texture* texture = material.texture ? material.texture.get() : &m_texture;
+                material.descriptorSet->BindTexture(1, texture, &m_sampler);
+                material.textureBound = true;
+            }
+            else if (!material.texture && !mesh.texturePath.empty())
+            {
+                material.texture = GetOrCreateSceneTexture(mesh.texturePath);
+                if (material.texture)
+                    material.descriptorSet->BindTexture(1, material.texture.get(), &m_sampler);
+            }
+
+            return material;
+        }
+
+        VulkanRenderPipeline::SceneMaterial& VulkanRenderPipeline::GetFallbackSceneMaterial()
+        {
+            SceneMaterial& material = m_fallbackSceneMaterial;
+            material.lastUsedFrame = m_frameCounter;
+
+            if (!material.descriptorSet)
+            {
+                material.descriptorSet = std::make_unique<UniformDescriptorSet>(
+                    &m_device,
+                    &m_uniformDescriptorSetLayout,
+                    *m_sceneDescriptorPool,
+                    MaxFramesInFlight);
+                material.descriptorSet->BindBuffer(
+                    0, &m_uniformBuffer, 0, 0, sizeof(UniformBufferObject));
+                material.descriptorSet->BindTexture(1, &m_texture, &m_sampler);
+                material.textureBound = true;
+            }
+
+            return material;
+        }
+
+        std::shared_ptr<Texture> VulkanRenderPipeline::GetOrCreateSceneTexture(const std::string& path)
+        {
+            if (path.empty())
+                return nullptr;
+
+            SceneTexture& entry = m_sceneTextures[path];
+            entry.lastUsedFrame = m_frameCounter;
+
+            if (entry.texture)
+                return entry.texture;
+
+            if (entry.attempted && m_frameCounter < entry.retryFrame)
+                return nullptr;
+
+            entry.attempted = true;
+
+            try
+            {
+                auto texture = std::make_shared<Texture>(&m_allocator, &m_device, path);
+                if (texture->IsValid())
+                {
+                    entry.texture = std::move(texture);
+                    entry.retryFrame = 0;
+                    return entry.texture;
+                }
+
+                if (!entry.warned)
+                {
+                    std::cerr << "Warning: failed to load texture '" << path << "'" << std::endl;
+                    entry.warned = true;
+                }
+            }
+            catch (const std::exception& exception)
+            {
+                if (!entry.warned)
+                {
+                    std::cerr << "Warning: failed to load texture '" << path
+                              << "': " << exception.what() << std::endl;
+                    entry.warned = true;
+                }
+            }
+
+            entry.retryFrame = m_frameCounter + kTextureRetryFrames;
+            return nullptr;
+        }
+
+        void VulkanRenderPipeline::CreateSceneUniformBuffer(uint32_t capacity)
+        {
+            m_sceneUniformCapacity = std::max<uint32_t>(capacity, 1);
+            m_uniformBuffer = UniformBuffer(UniformBufferCreateInfo{
+                &m_allocator,
+                &m_device,
+                m_sceneUniformStride * m_sceneUniformCapacity,
+                vk::BufferUsageFlagBits::eUniformBuffer,
+                MaxFramesInFlight
+            });
+
+            RebindSceneUniformBuffers();
+        }
+
+        void VulkanRenderPipeline::GrowSceneUniformBuffer(uint32_t requiredCapacity)
+        {
+            if (requiredCapacity <= m_sceneUniformCapacity)
+                return;
+
+            if (m_device.GetDevice())
+                m_device.GetDevice()->waitIdle();
+
+            const uint32_t newCapacity =
+                std::max(requiredCapacity, m_sceneUniformCapacity * 2);
+            CreateSceneUniformBuffer(newCapacity);
+        }
+
+        void VulkanRenderPipeline::RebindSceneUniformBuffers()
+        {
+            if (!m_uniformBuffer.IsValid())
+                return;
+
+            for (auto& [id, material] : m_sceneMaterials)
+            {
+                (void)id;
+                if (material.descriptorSet)
+                {
+                    material.descriptorSet->BindBuffer(
+                        0, &m_uniformBuffer, 0, 0, sizeof(UniformBufferObject));
+                }
+            }
+
+            if (m_fallbackSceneMaterial.descriptorSet)
+            {
+                m_fallbackSceneMaterial.descriptorSet->BindBuffer(
+                    0, &m_uniformBuffer, 0, 0, sizeof(UniformBufferObject));
+            }
+        }
+
+        void VulkanRenderPipeline::EvictUnusedSceneResources()
+        {
+            const auto expired = [this](uint64_t lastUsedFrame)
+            {
+                return lastUsedFrame != 0 && m_frameCounter > lastUsedFrame &&
+                       m_frameCounter - lastUsedFrame > kGpuCacheGraceFrames;
+            };
+
+            for (auto it = m_sceneMeshes.begin(); it != m_sceneMeshes.end();)
+            {
+                if (expired(it->second.lastUsedFrame))
+                    it = m_sceneMeshes.erase(it);
+                else
+                    ++it;
+            }
+
+            for (auto it = m_sceneMaterials.begin(); it != m_sceneMaterials.end();)
+            {
+                if (expired(it->second.lastUsedFrame))
+                    it = m_sceneMaterials.erase(it);
+                else
+                    ++it;
+            }
+
+            for (auto it = m_sceneTextures.begin(); it != m_sceneTextures.end();)
+            {
+                if (expired(it->second.lastUsedFrame))
+                    it = m_sceneTextures.erase(it);
+                else
+                    ++it;
+            }
         }
 
         void VulkanRenderPipeline::Draw()
@@ -275,8 +526,22 @@ namespace Singularity
 
             device->resetFences(**m_syncObjects.GetInFlightFence(frameIndex));
 
-            UpdateUniformBuffer(frameIndex);
-            m_commandBuffers.Record(imageIndex, frameIndex);
+            m_sceneDraws.clear();
+            ++m_frameCounter;
+
+            if (Scene::Scene* scene = GetRenderScene())
+            {
+                const vk::Extent2D extent = m_swapChain.GetExtent();
+                const float aspect = extent.height > 0
+                    ? static_cast<float>(extent.width) / static_cast<float>(extent.height)
+                    : 1.0f;
+
+                CollectSceneDrawData(scene, aspect, m_sceneData);
+                if (m_sceneData.hasCamera && !m_sceneData.meshes.empty())
+                    UpdateSceneUniformBuffers(frameIndex, m_sceneData, extent);
+            }
+
+            m_commandBuffers.Record(imageIndex, frameIndex, m_sceneDraws);
 
             const vk::raii::CommandBuffer& commandBuffer = *m_commandBuffers.GetCommandBuffer(frameIndex);
             vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
@@ -311,6 +576,8 @@ namespace Singularity
                 (m_window && m_window->HasPendingFramebufferResize()))
                 RefreshSwapChain();
 
+            EvictUnusedSceneResources();
+
             m_currentFrame = (m_currentFrame + 1) % MaxFramesInFlight;
         }
 
@@ -319,10 +586,19 @@ namespace Singularity
             if (m_device.GetDevice())
                 m_device.GetDevice()->waitIdle();
 
-            m_uniformDescriptorSet = UniformDescriptorSet();
+            m_sceneDraws.clear();
+            m_sceneMaterials.clear();
+            m_fallbackSceneMaterial = SceneMaterial();
+            m_sceneMeshes.clear();
+            m_sceneTextures.clear();
+            m_uniformBuffer = UniformBuffer();
+            m_transparentPipeline = GraphicsPipeline();
+            m_graphicsPipeline = GraphicsPipeline();
+            m_commandBuffers = CommandBuffer();
             m_texture = Texture();
             m_sampler = Sampler();
             m_depthBuffers.clear();
+            m_sceneDescriptorPool = nullptr;
 
             RenderPipeline::Destroy();
         }

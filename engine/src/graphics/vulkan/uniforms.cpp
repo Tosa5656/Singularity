@@ -2,6 +2,7 @@
 #include "singularity/graphics/vulkan/texture.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <iostream>
 #include <map>
@@ -42,18 +43,26 @@ namespace Singularity
 
         void UniformBuffer::Update(uint32_t frameIndex, const void* data, vk::DeviceSize size)
         {
+            UpdateAt(frameIndex, 0, data, size);
+        }
+
+        void UniformBuffer::UpdateAt(uint32_t frameIndex,
+                                     vk::DeviceSize offset,
+                                     const void* data,
+                                     vk::DeviceSize size)
+        {
             if (frameIndex >= m_buffers.size())
                 throw std::out_of_range("Uniform buffer frame index is out of range");
             if (!data)
                 throw std::runtime_error("Cannot update a uniform buffer with null data");
-            if (size > m_size)
+            if (offset > m_size || size > m_size - offset)
                 throw std::runtime_error("Uniform data is larger than the uniform buffer");
 
             void* mappedData = m_buffers[frameIndex].GetMappedData();
             if (!mappedData)
                 throw std::runtime_error("Cannot update an unmapped Vulkan uniform buffer");
 
-            std::memcpy(mappedData, data, static_cast<size_t>(size));
+            std::memcpy(static_cast<std::byte*>(mappedData) + offset, data, static_cast<size_t>(size));
         }
 
         vk::Buffer UniformBuffer::GetBuffer(uint32_t frameIndex) const
@@ -73,7 +82,7 @@ namespace Singularity
         {
             return DescriptorBindingCreateInfo{
                 0,
-                vk::DescriptorType::eUniformBuffer,
+                vk::DescriptorType::eUniformBufferDynamic,
                 1,
                 vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment
             };
@@ -145,44 +154,66 @@ namespace Singularity
             : m_device(device),
               m_layout(layout)
         {
-            if (!device || !device->GetDevice())
+            Initialize(nullptr, frameCount);
+        }
+
+        UniformDescriptorSet::UniformDescriptorSet(Device* device,
+                                                   const UniformDescriptorSetLayout* layout,
+                                                   vk::DescriptorPool descriptorPool,
+                                                   uint32_t frameCount)
+            : m_device(device),
+              m_layout(layout)
+        {
+            Initialize(descriptorPool, frameCount);
+        }
+
+        void UniformDescriptorSet::Initialize(vk::DescriptorPool externalPool, uint32_t frameCount)
+        {
+            if (!m_device || !m_device->GetDevice())
                 throw std::runtime_error("Cannot create a descriptor set without a logical device");
-            if (!layout || !**layout->GetDescriptorSetLayout())
+            if (!m_layout || !**m_layout->GetDescriptorSetLayout())
                 throw std::runtime_error("Cannot create a descriptor set without a descriptor set layout");
             if (frameCount == 0)
                 throw std::runtime_error("Cannot create a descriptor set without frames");
 
             std::map<vk::DescriptorType, uint32_t> descriptorCounts;
-            for (const DescriptorBindingCreateInfo& binding : layout->GetBindings())
+            for (const DescriptorBindingCreateInfo& binding : m_layout->GetBindings())
                 descriptorCounts[binding.type] += binding.descriptorCount * frameCount;
 
-            std::vector<vk::DescriptorPoolSize> poolSizes;
-            poolSizes.reserve(descriptorCounts.size());
-            for (const auto& [type, count] : descriptorCounts)
+            vk::DescriptorPool poolHandle = externalPool;
+            if (!poolHandle)
             {
-                vk::DescriptorPoolSize poolSize;
-                poolSize.type = type;
-                poolSize.descriptorCount = count;
-                poolSizes.push_back(poolSize);
+                std::vector<vk::DescriptorPoolSize> poolSizes;
+                poolSizes.reserve(descriptorCounts.size());
+                for (const auto& [type, count] : descriptorCounts)
+                {
+                    vk::DescriptorPoolSize poolSize;
+                    poolSize.type = type;
+                    poolSize.descriptorCount = count;
+                    poolSizes.push_back(poolSize);
+                }
+
+                vk::DescriptorPoolCreateInfo poolInfo;
+                poolInfo.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet;
+                poolInfo.maxSets = frameCount;
+                poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
+                poolInfo.pPoolSizes = poolSizes.data();
+
+                m_descriptorPool = vk::raii::DescriptorPool(*m_device->GetDevice(), poolInfo);
+                poolHandle = static_cast<vk::DescriptorPool>(m_descriptorPool);
             }
 
-            vk::DescriptorPoolCreateInfo poolInfo;
-            poolInfo.flags = vk::DescriptorPoolCreateFlagBits::eFreeDescriptorSet;
-            poolInfo.maxSets = frameCount;
-            poolInfo.poolSizeCount = static_cast<uint32_t>(poolSizes.size());
-            poolInfo.pPoolSizes = poolSizes.data();
+            m_externalPool = poolHandle;
 
-            m_descriptorPool = vk::raii::DescriptorPool(*device->GetDevice(), poolInfo);
-
-            const vk::DescriptorSetLayout layoutHandle = **layout->GetDescriptorSetLayout();
+            const vk::DescriptorSetLayout layoutHandle = **m_layout->GetDescriptorSetLayout();
             const std::vector<vk::DescriptorSetLayout> layouts(frameCount, layoutHandle);
 
             vk::DescriptorSetAllocateInfo allocateInfo;
-            allocateInfo.descriptorPool = static_cast<vk::DescriptorPool>(m_descriptorPool);
+            allocateInfo.descriptorPool = poolHandle;
             allocateInfo.descriptorSetCount = frameCount;
             allocateInfo.pSetLayouts = layouts.data();
 
-            vk::raii::DescriptorSets descriptorSets(*device->GetDevice(), allocateInfo);
+            vk::raii::DescriptorSets descriptorSets(*m_device->GetDevice(), allocateInfo);
             m_descriptorSets = std::move(descriptorSets);
 
 #ifndef NDEBUG

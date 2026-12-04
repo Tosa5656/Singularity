@@ -24,6 +24,15 @@ namespace Singularity
     {
         class UniformDescriptorSet;
 
+        struct SINGULARITY_EXPORT MeshDrawCommand
+        {
+            const VertexBuffer* vertexBuffer = nullptr;
+            const IndexBuffer* indexBuffer = nullptr;
+            const UniformDescriptorSet* descriptorSet = nullptr;
+            uint32_t dynamicOffset = 0;
+            bool transparent = false;
+        };
+
         class SINGULARITY_EXPORT CommandBuffer
         {
         public:
@@ -31,11 +40,9 @@ namespace Singularity
             explicit CommandBuffer(const Device* device,
                                    const SwapChain* swapChain,
                                    const GraphicsPipeline* pipeline,
-                                   const VertexBuffer* vertexBuffer,
-                                   const IndexBuffer* indexBuffer,
-                                   const UniformDescriptorSet* uniformDescriptorSet,
                                    const std::vector<DepthBuffer>* depthBuffers,
-                                   uint32_t frameCount = MaxFramesInFlight);
+                                   uint32_t frameCount = MaxFramesInFlight,
+                                   const GraphicsPipeline* transparentPipeline = nullptr);
             ~CommandBuffer() = default;
 
             CommandBuffer(const CommandBuffer&) = delete;
@@ -58,8 +65,11 @@ namespace Singularity
                 return static_cast<uint32_t>(m_commandBuffers.size());
             }
 
-            void Record(uint32_t imageIndex, uint32_t frameIndex = 0);
+            void Record(uint32_t imageIndex,
+                        uint32_t frameIndex,
+                        const std::vector<MeshDrawCommand>& draws);
         private:
+
             void TransitionImageLayout(vk::raii::CommandBuffer& commandBuffer,
                                        uint32_t imageIndex,
                                        vk::ImageLayout oldLayout,
@@ -83,9 +93,7 @@ namespace Singularity
             const Device* m_device = nullptr;
             const SwapChain* m_swapChain = nullptr;
             const GraphicsPipeline* m_pipeline = nullptr;
-            const VertexBuffer* m_vertexBuffer = nullptr;
-            const IndexBuffer* m_indexBuffer = nullptr;
-            const UniformDescriptorSet* m_uniformDescriptorSet = nullptr;
+            const GraphicsPipeline* m_transparentPipeline = nullptr;
             const std::vector<DepthBuffer>* m_depthBuffers = nullptr;
         };
     }

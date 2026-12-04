@@ -1,0 +1,158 @@
+#include "singularity/graphics/scene_render.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <memory>
+
+#include <singularity/graphics/render.h>
+#include <singularity/components/camera.h>
+#include <singularity/components/light.h>
+#include <singularity/components/material.h>
+#include <singularity/components/mesh.h>
+#include <singularity/components/meshrenderer.h>
+#include <singularity/components/transform.h>
+#include <singularity/scene/gameobject.h>
+#include <singularity/scene/scene.h>
+
+namespace Singularity
+{
+    Scene::Scene* RenderPipeline::GetRenderScene() const
+    {
+        if (m_scene && Scene::Scene::IsAlive(m_scene))
+            return m_scene;
+
+        if (m_sceneManager && Scene::SceneManager::IsAlive(m_sceneManager))
+        {
+            Scene::Scene* activeScene = m_sceneManager->GetActiveScene();
+            if (activeScene && Scene::Scene::IsAlive(activeScene))
+                return activeScene;
+        }
+
+        return nullptr;
+    }
+
+    SceneDrawData CollectSceneDrawData(const Scene::Scene* scene, float aspect)
+    {
+        SceneDrawData data;
+        CollectSceneDrawData(scene, aspect, data);
+        return data;
+    }
+
+    void CollectSceneDrawData(const Scene::Scene* scene, float aspect, SceneDrawData& data)
+    {
+        data.meshes.clear();
+        data.lights.clear();
+        data.view = glm::mat4(1.0f);
+        data.projection = glm::mat4(1.0f);
+        data.cameraPosition = glm::vec3(0.0f);
+        data.hasCamera = false;
+
+        if (!scene)
+            return;
+
+        if (Components::Camera* camera = scene->GetActiveCamera())
+        {
+            if (camera->IsActive())
+            {
+                const float safeAspect = (aspect > 0.0f && std::isfinite(aspect)) ? aspect : 1.0f;
+                data.hasCamera = true;
+                data.view = camera->GetViewMatrix();
+                data.projection = camera->GetProjectionMatrix(safeAspect);
+                data.cameraPosition = camera->GetPosition();
+            }
+        }
+
+        bool warnedTooManyLights = false;
+        for (const std::unique_ptr<Scene::GameObject>& gameObject : scene->GetGameObjects())
+        {
+            if (!gameObject || !gameObject->IsActive())
+                continue;
+
+            Components::Light* light = gameObject->GetComponent<Components::Light>();
+            if (!light || !light->IsActive())
+                continue;
+
+            if (data.lights.size() >= kMaxLights)
+            {
+                warnedTooManyLights = true;
+                break;
+            }
+
+            data.lights.push_back(light->GetLightData());
+        }
+
+        if (warnedTooManyLights)
+        {
+            static bool warned = false;
+            if (!warned)
+            {
+                std::cerr << "Warning: scene contains more than " << kMaxLights
+                          << " lights; extra lights are ignored" << std::endl;
+                warned = true;
+            }
+        }
+
+        if (data.lights.empty())
+        {
+            static bool warned = false;
+            if (!warned)
+            {
+                std::cerr << "Warning: scene has no active lights; using a default light" << std::endl;
+                warned = true;
+            }
+
+            data.lights.push_back(LightData{});
+        }
+
+        for (const std::unique_ptr<Scene::GameObject>& gameObject : scene->GetGameObjects())
+        {
+            if (!gameObject || !gameObject->IsActive())
+                continue;
+
+            Components::MeshRenderer* meshRenderer = gameObject->GetComponent<Components::MeshRenderer>();
+            if (!meshRenderer || !meshRenderer->IsActive() || !meshRenderer->IsRendering())
+                continue;
+
+            Components::Mesh* mesh = meshRenderer->GetMesh();
+            if (!mesh || !mesh->IsActive())
+                continue;
+
+            const std::vector<Vertex>& vertices = mesh->GetVertices();
+            const std::vector<uint32_t>& indices = mesh->GetIndices();
+            if (vertices.empty() || indices.empty())
+                continue;
+
+            Components::Transform* transform = gameObject->GetTransform();
+            if (!transform)
+                continue;
+
+            MeshData meshData;
+            meshData.vertices = &vertices;
+            meshData.indices = &indices;
+            meshData.model = transform->GetWorldMatrix();
+            meshData.meshId = mesh->GetId();
+            meshData.revision = mesh->GetRevision();
+
+            Components::Material* material = gameObject->GetComponent<Components::Material>();
+            if (material && material->IsActive())
+            {
+                meshData.materialId = material->GetId();
+                meshData.renderQueue = material->GetRenderQueue();
+                meshData.texturePath = material->GetTexturePath();
+                meshData.color = material->GetColor();
+                meshData.ambient = material->GetAmbient();
+                meshData.specular = material->GetSpecular();
+                meshData.shininess = material->GetShininess();
+            }
+
+            data.meshes.push_back(std::move(meshData));
+        }
+
+        std::sort(data.meshes.begin(), data.meshes.end(),
+                  [&data](const MeshData& left, const MeshData& right)
+                  {
+                      return MeshSortKey(left, data.cameraPosition) < MeshSortKey(right, data.cameraPosition);
+                  });
+    }
+}

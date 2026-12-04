@@ -55,6 +55,10 @@ namespace Singularity
             UniformBuffer& operator=(UniformBuffer&&) noexcept = default;
 
             void Update(uint32_t frameIndex, const void* data, vk::DeviceSize size);
+            void UpdateAt(uint32_t frameIndex,
+                          vk::DeviceSize offset,
+                          const void* data,
+                          vk::DeviceSize size);
             void Update(const void* data, vk::DeviceSize size) { Update(0, data, size); }
 
             template <typename T>
@@ -117,6 +121,10 @@ namespace Singularity
             UniformDescriptorSet(Device* device,
                                  const UniformDescriptorSetLayout* layout,
                                  uint32_t frameCount = MaxFramesInFlight);
+            UniformDescriptorSet(Device* device,
+                                 const UniformDescriptorSetLayout* layout,
+                                 vk::DescriptorPool descriptorPool,
+                                 uint32_t frameCount = MaxFramesInFlight);
             ~UniformDescriptorSet() = default;
 
             UniformDescriptorSet(const UniformDescriptorSet&) = delete;
@@ -141,9 +149,12 @@ namespace Singularity
                 return static_cast<uint32_t>(m_descriptorSets.size());
             }
         private:
+            void Initialize(vk::DescriptorPool externalPool, uint32_t frameCount);
+
             Device* m_device = nullptr;
             const UniformDescriptorSetLayout* m_layout = nullptr;
             vk::raii::DescriptorPool m_descriptorPool = nullptr;
+            vk::DescriptorPool m_externalPool = nullptr;
             std::vector<vk::raii::DescriptorSet> m_descriptorSets;
         };
     }

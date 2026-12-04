@@ -35,7 +35,7 @@ namespace Singularity
         uint32_t height = 720;
         GraphicsAPI api = GraphicsAPI::None;
         bool resizable = true;
-        bool hight_dpi = true;
+        bool high_dpi = true;
     };
 
     struct SINGULARITY_EXPORT NativeWindowHandle
@@ -80,6 +80,16 @@ namespace Singularity
 
         void* GetBackendHandle() const;
         NativeWindowHandle GetNativeHandle() const;
+
+        RenderPipeline* GetPipeline() const { return m_pipeline.get(); }
+        void SetScene(Scene::Scene* scene)
+        {
+            if (m_pipeline) m_pipeline->SetScene(scene);
+        }
+        void SetSceneManager(Scene::SceneManager* sceneManager)
+        {
+            if (m_pipeline) m_pipeline->SetSceneManager(sceneManager);
+        }
     private:
         struct Impl;
         std::unique_ptr<Impl> m_impl;

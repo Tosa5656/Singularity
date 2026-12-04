@@ -1,0 +1,56 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include <glm/glm.hpp>
+
+#include <singularitylib_export.h>
+
+#include "component.h"
+
+namespace Singularity
+{
+    namespace Components
+    {
+        class SINGULARITY_EXPORT Material : public Component
+        {
+        public:
+            Material();
+            ~Material() override;
+
+            Material(const Material&) = delete;
+            Material& operator=(const Material&) = delete;
+
+            uint32_t GetId() const;
+
+            void SetColor(const glm::vec4& color);
+            const glm::vec4& GetColor() const;
+
+            void SetTexturePath(const std::string& path);
+            const std::string& GetTexturePath() const;
+            bool HasTexture() const;
+
+            void SetAmbient(const glm::vec3& ambient);
+            const glm::vec3& GetAmbient() const;
+
+            void SetSpecular(const glm::vec3& specular);
+            const glm::vec3& GetSpecular() const;
+
+            void SetShininess(float shininess);
+            float GetShininess() const;
+
+            void SetRenderQueue(uint32_t queue);
+            uint32_t GetRenderQueue() const;
+            bool IsTransparent() const;
+        private:
+            uint32_t m_id = 0;
+            glm::vec4 m_color = glm::vec4(1.0f);
+            std::string m_texturePath;
+            glm::vec3 m_ambient = glm::vec3(1.0f);
+            glm::vec3 m_specular = glm::vec3(0.5f);
+            float m_shininess = 32.0f;
+            uint32_t m_renderQueue = 2000;
+        };
+    }
+}

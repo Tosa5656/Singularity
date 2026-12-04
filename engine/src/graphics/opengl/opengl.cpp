@@ -3,16 +3,21 @@
 #include "singularity/graphics/vertices.h"
 #include <SDL3/SDL.h>
 #include <cstdint>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <utility>
-#include <vector>
-#include <chrono>
 
 namespace Singularity
 {
     namespace OpenGL
     {
+        namespace
+        {
+            constexpr uint64_t kGpuCacheGraceFrames = 120;
+            constexpr uint64_t kTextureRetryFrames = 120;
+        }
+
         OpenGLRenderPipeline::OpenGLRenderPipeline() = default;
 
         OpenGLRenderPipeline::~OpenGLRenderPipeline()
@@ -67,45 +72,7 @@ namespace Singularity
             glCullFace(GL_BACK);
             glFrontFace(GL_CCW);
 
-            std::vector<Vertex> vertices = {
-                {{-0.5f, -0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {0.0f, 0.0f}, { 0.0f,  0.0f,  1.0f}},
-                {{ 0.5f, -0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {1.0f, 0.0f}, { 0.0f,  0.0f,  1.0f}},
-                {{ 0.5f,  0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {1.0f, 1.0f}, { 0.0f,  0.0f,  1.0f}},
-                {{-0.5f,  0.5f,  0.5f}, {0.95f, 0.55f, 0.55f}, {0.0f, 1.0f}, { 0.0f,  0.0f,  1.0f}},
-                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {0.0f, 0.0f}, { 0.0f,  0.0f, -1.0f}},
-                {{-0.5f, -0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {1.0f, 0.0f}, { 0.0f,  0.0f, -1.0f}},
-                {{-0.5f,  0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {1.0f, 1.0f}, { 0.0f,  0.0f, -1.0f}},
-                {{ 0.5f,  0.5f, -0.5f}, {0.55f, 0.55f, 0.95f}, {0.0f, 1.0f}, { 0.0f,  0.0f, -1.0f}},
-                {{ 0.5f, -0.5f,  0.5f}, {0.55f, 0.95f, 0.55f}, {0.0f, 0.0f}, { 1.0f,  0.0f,  0.0f}},
-                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.95f, 0.55f}, {1.0f, 0.0f}, { 1.0f,  0.0f,  0.0f}},
-                {{ 0.5f,  0.5f, -0.5f}, {0.55f, 0.95f, 0.55f}, {1.0f, 1.0f}, { 1.0f,  0.0f,  0.0f}},
-                {{ 0.5f,  0.5f,  0.5f}, {0.55f, 0.95f, 0.55f}, {0.0f, 1.0f}, { 1.0f,  0.0f,  0.0f}},
-                {{-0.5f, -0.5f, -0.5f}, {0.95f, 0.95f, 0.55f}, {0.0f, 0.0f}, {-1.0f,  0.0f,  0.0f}},
-                {{-0.5f, -0.5f,  0.5f}, {0.95f, 0.95f, 0.55f}, {1.0f, 0.0f}, {-1.0f,  0.0f,  0.0f}},
-                {{-0.5f,  0.5f,  0.5f}, {0.95f, 0.95f, 0.55f}, {1.0f, 1.0f}, {-1.0f,  0.0f,  0.0f}},
-                {{-0.5f,  0.5f, -0.5f}, {0.95f, 0.95f, 0.55f}, {0.0f, 1.0f}, {-1.0f,  0.0f,  0.0f}},
-                {{-0.5f,  0.5f,  0.5f}, {0.85f, 0.85f, 0.85f}, {0.0f, 0.0f}, { 0.0f,  1.0f,  0.0f}},
-                {{ 0.5f,  0.5f,  0.5f}, {0.85f, 0.85f, 0.85f}, {1.0f, 0.0f}, { 0.0f,  1.0f,  0.0f}},
-                {{ 0.5f,  0.5f, -0.5f}, {0.85f, 0.85f, 0.85f}, {1.0f, 1.0f}, { 0.0f,  1.0f,  0.0f}},
-                {{-0.5f,  0.5f, -0.5f}, {0.85f, 0.85f, 0.85f}, {0.0f, 1.0f}, { 0.0f,  1.0f,  0.0f}},
-                {{-0.5f, -0.5f, -0.5f}, {0.55f, 0.85f, 0.95f}, {0.0f, 0.0f}, { 0.0f, -1.0f,  0.0f}},
-                {{ 0.5f, -0.5f, -0.5f}, {0.55f, 0.85f, 0.95f}, {1.0f, 0.0f}, { 0.0f, -1.0f,  0.0f}},
-                {{ 0.5f, -0.5f,  0.5f}, {0.55f, 0.85f, 0.95f}, {1.0f, 1.0f}, { 0.0f, -1.0f,  0.0f}},
-                {{-0.5f, -0.5f,  0.5f}, {0.55f, 0.85f, 0.95f}, {0.0f, 1.0f}, { 0.0f, -1.0f,  0.0f}},
-            };
-
-            std::vector<uint32_t> indices = {
-                0,  1,  2,  2,  3,  0,
-                4,  5,  6,  6,  7,  4,
-                8,  9, 10, 10, 11,  8,
-                12, 13, 14, 14, 15, 12,
-                16, 17, 18, 18, 19, 16,
-                20, 21, 22, 22, 23, 20
-            };
-
             m_shader = Shader("shaders/opengl/shader.vert", "shaders/opengl/shader.frag");
-            m_vertexBuffer = VertexBuffer(std::move(vertices));
-            m_indexBuffer = IndexBuffer(std::move(indices));
             m_uniformBuffer = UniformBuffer(UniformBuffer::CreateInfo{
                 0,
                 static_cast<GLsizeiptr>(sizeof(UniformBufferObject)),
@@ -126,10 +93,6 @@ namespace Singularity
                 16.0f,
                 TextureCompareOp::eNone
             });
-
-            m_vertexBuffer.BindVertexArray();
-            m_indexBuffer.Bind();
-            VertexBuffer::UnbindVertexArray();
         }
 
         void OpenGLRenderPipeline::Draw()
@@ -145,6 +108,8 @@ namespace Singularity
                 throw std::runtime_error(std::string("Failed to make OpenGL context with SDL: ") + error);
             }
 
+            ++m_frameCounter;
+
             glClearColor(0.15f, 0.2f, 0.3f, 1.0f);
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
@@ -154,49 +119,194 @@ namespace Singularity
             if (drawableWidth > 0 && drawableHeight > 0)
                 glViewport(0, 0, drawableWidth, drawableHeight);
 
-            static const auto startTime = std::chrono::high_resolution_clock::now();
-            const auto currentTime = std::chrono::high_resolution_clock::now();
-            const float time = std::chrono::duration<float>(currentTime - startTime).count();
+            const float aspect = (drawableWidth > 0 && drawableHeight > 0)
+                ? static_cast<float>(drawableWidth) / static_cast<float>(drawableHeight)
+                : 1.0f;
 
-            const glm::mat4 model = glm::rotate(
-                glm::rotate(
-                    glm::mat4(1.0f),
-                    time * glm::radians(35.0f),
-                    glm::vec3(1.0f, 0.0f, 0.0f)),
-                time * glm::radians(50.0f),
-                glm::vec3(0.0f, 1.0f, 0.0f));
-            const glm::mat4 view = glm::lookAt(
-                glm::vec3(2.0f, 2.0f, 2.0f),
-                glm::vec3(0.0f, 0.0f, 0.0f),
-                glm::vec3(0.0f, 0.0f, 1.0f));
-            const glm::mat4 projection = glm::perspective(
-                glm::radians(45.0f),
-                static_cast<float>(m_window->GetWidth()) / static_cast<float>(m_window->GetHeight()),
-                0.1f,
-                10.0f);
+            Scene::Scene* scene = GetRenderScene();
+            if (scene)
+            {
+                CollectSceneDrawData(scene, aspect, m_sceneData);
+                if (m_sceneData.hasCamera && !m_sceneData.meshes.empty())
+                    DrawScene(m_sceneData);
+            }
 
+            SDL_GL_SwapWindow(sdlWindow);
+        }
+
+        void OpenGLRenderPipeline::DrawScene(const SceneDrawData& sceneData)
+        {
             UniformBufferObject ubo{};
-            ubo.model = model;
-            ubo.view = view;
-            ubo.projection = projection;
-            ubo.normalMatrix = glm::transpose(glm::inverse(ubo.model));
-            ubo.lightColor = glm::vec3(1.0f, 1.0f, 1.0f);
-            ubo.lightPosition = glm::vec3(0.0f, 0.0f, 3.0f);
-            ubo.viewPosition = glm::vec3(glm::inverse(view)[3]);
+            ubo.view = sceneData.view;
+            ubo.projection = sceneData.projection;
+            ubo.viewPosition = glm::vec4(sceneData.cameraPosition, 1.0f);
+            FillLightData(ubo, sceneData.lights);
 
             m_shader.Bind();
-            m_uniformBuffer.Update(ubo);
             m_uniformBuffer.Bind();
-            m_texture.Bind(1, m_sampler);
 
-            m_vertexBuffer.BindVertexArray();
-            glDrawElements(GL_TRIANGLES, m_indexBuffer.GetIndicesCount(), GL_UNSIGNED_INT, nullptr);
+            bool blending = false;
+            glDisable(GL_BLEND);
+            glDepthMask(GL_TRUE);
+
+            for (const MeshData& mesh : sceneData.meshes)
+            {
+                if (!mesh.vertices || !mesh.indices ||
+                    mesh.vertices->empty() || mesh.indices->empty())
+                    continue;
+
+                const bool transparent = mesh.renderQueue >= kTransparentQueue;
+                if (transparent != blending)
+                {
+                    blending = transparent;
+                    if (transparent)
+                    {
+                        glEnable(GL_BLEND);
+                        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                        glDepthMask(GL_FALSE);
+                    }
+                    else
+                    {
+                        glDisable(GL_BLEND);
+                        glDepthMask(GL_TRUE);
+                    }
+                }
+
+                ubo.model = mesh.model;
+                ubo.normalMatrix = glm::transpose(glm::inverse(mesh.model));
+                ubo.color = mesh.color;
+                ubo.materialAmbient = glm::vec4(mesh.ambient, 1.0f);
+                ubo.materialSpecular = glm::vec4(mesh.specular, mesh.shininess);
+                m_uniformBuffer.Update(ubo);
+
+                Texture& texture = GetOrCreateTexture(mesh.texturePath);
+                texture.Bind(1, m_sampler);
+
+                SceneMesh& sceneMesh = GetOrCreateSceneMesh(mesh);
+                sceneMesh.vertexBuffer.BindVertexArray();
+                glDrawElements(GL_TRIANGLES, sceneMesh.indexBuffer.GetIndicesCount(), GL_UNSIGNED_INT, nullptr);
+            }
+
+            glDepthMask(GL_TRUE);
+            glDisable(GL_BLEND);
+
             VertexBuffer::UnbindVertexArray();
             Texture::Unbind(1, m_texture.GetTarget());
             Sampler::Unbind(1);
             m_shader.Unbind();
 
-            SDL_GL_SwapWindow(sdlWindow);
+            EvictUnusedResources();
+        }
+
+        OpenGLRenderPipeline::SceneMesh& OpenGLRenderPipeline::GetOrCreateSceneMesh(const MeshData& mesh)
+        {
+            SceneMesh& sceneMesh = m_sceneMeshes[mesh.meshId];
+            sceneMesh.lastUsedFrame = m_frameCounter;
+
+            if (sceneMesh.vertexBuffer.IsValid() && sceneMesh.revision == mesh.revision)
+                return sceneMesh;
+
+            if (!mesh.vertices || !mesh.indices)
+            {
+                sceneMesh.vertexBuffer = VertexBuffer();
+                sceneMesh.indexBuffer = IndexBuffer();
+                sceneMesh.revision = mesh.revision;
+                return sceneMesh;
+            }
+
+            sceneMesh.vertexBuffer = VertexBuffer(*mesh.vertices);
+            sceneMesh.indexBuffer = IndexBuffer(*mesh.indices);
+            sceneMesh.revision = mesh.revision;
+
+            sceneMesh.vertexBuffer.BindVertexArray();
+            sceneMesh.indexBuffer.Bind();
+            VertexBuffer::UnbindVertexArray();
+
+            return sceneMesh;
+        }
+
+        Texture& OpenGLRenderPipeline::GetOrCreateTexture(const std::string& path)
+        {
+            if (path.empty())
+                return m_texture;
+
+            const auto attemptLoad = [this, &path](SceneTexture& entry)
+            {
+                try
+                {
+                    Texture texture(path);
+                    if (texture.IsValid())
+                    {
+                        entry.texture = std::move(texture);
+                        entry.valid = true;
+                        entry.retryFrame = 0;
+                        return;
+                    }
+
+                    if (!entry.warned)
+                    {
+                        std::cerr << "Warning: failed to load texture '" << path << "'" << std::endl;
+                        entry.warned = true;
+                    }
+                }
+                catch (const std::exception& exception)
+                {
+                    if (!entry.warned)
+                    {
+                        std::cerr << "Warning: failed to load texture '" << path
+                                  << "': " << exception.what() << std::endl;
+                        entry.warned = true;
+                    }
+                }
+
+                entry.valid = false;
+                entry.retryFrame = m_frameCounter + kTextureRetryFrames;
+            };
+
+            auto found = m_sceneTextures.find(path);
+            if (found != m_sceneTextures.end())
+            {
+                SceneTexture& entry = found->second;
+                entry.lastUsedFrame = m_frameCounter;
+
+                if (!entry.valid && m_frameCounter >= entry.retryFrame)
+                    attemptLoad(entry);
+
+                return entry.valid ? entry.texture : m_texture;
+            }
+
+            SceneTexture entry;
+            entry.lastUsedFrame = m_frameCounter;
+            attemptLoad(entry);
+
+            auto [it, inserted] = m_sceneTextures.emplace(path, std::move(entry));
+            (void)inserted;
+            return it->second.valid ? it->second.texture : m_texture;
+        }
+
+        void OpenGLRenderPipeline::EvictUnusedResources()
+        {
+            const auto expired = [this](uint64_t lastUsedFrame)
+            {
+                return lastUsedFrame != 0 && m_frameCounter > lastUsedFrame &&
+                       m_frameCounter - lastUsedFrame > kGpuCacheGraceFrames;
+            };
+
+            for (auto it = m_sceneMeshes.begin(); it != m_sceneMeshes.end();)
+            {
+                if (expired(it->second.lastUsedFrame))
+                    it = m_sceneMeshes.erase(it);
+                else
+                    ++it;
+            }
+
+            for (auto it = m_sceneTextures.begin(); it != m_sceneTextures.end();)
+            {
+                if (expired(it->second.lastUsedFrame))
+                    it = m_sceneTextures.erase(it);
+                else
+                    ++it;
+            }
         }
 
         void OpenGLRenderPipeline::Destroy()
@@ -207,9 +317,9 @@ namespace Singularity
                 SDL_GL_MakeCurrent(sdlWindow, static_cast<SDL_GLContext>(m_context));
             }
 
-            m_indexBuffer = IndexBuffer();
-            m_vertexBuffer = VertexBuffer();
             m_uniformBuffer = UniformBuffer();
+            m_sceneMeshes.clear();
+            m_sceneTextures.clear();
             m_texture = Texture();
             m_sampler = Sampler();
             m_shader = Shader();

@@ -3,6 +3,9 @@
 #include "graphics/window.h"
 #include "graphics/vertices.h"
 #include "graphics/texture.h"
+#include "graphics/light.h"
+#include "graphics/mesh_data.h"
+#include "graphics/scene_render.h"
 
 #ifdef SINGULARITY_ENABLE_OPENGL
 #include "graphics/opengl/opengl.h"
@@ -11,3 +14,13 @@
 #ifdef SINGULARITY_ENABLE_VULKAN
 #include "graphics/vulkan/vulkan.h"
 #endif
+
+#include "scene/gameobject.h"
+#include "scene/scene.h"
+#include "components/component.h"
+#include "components/transform.h"
+#include "components/camera.h"
+#include "components/light.h"
+#include "components/material.h"
+#include "components/mesh.h"
+#include "components/meshrenderer.h"

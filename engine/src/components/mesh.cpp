@@ -1,0 +1,93 @@
+#include "singularity/components/mesh.h"
+
+#include <atomic>
+#include <exception>
+#include <unordered_map>
+#include <utility>
+
+#include <singularity/utils/model.h>
+
+namespace Singularity
+{
+    namespace Components
+    {
+        namespace
+        {
+            std::atomic<uint32_t> s_nextMeshId{1};
+
+            std::unordered_map<uint32_t, Mesh*>& MeshRegistry()
+            {
+                static std::unordered_map<uint32_t, Mesh*> meshes;
+                return meshes;
+            }
+        }
+
+        Mesh::Mesh()
+        {
+            m_id = s_nextMeshId.fetch_add(1, std::memory_order_relaxed);
+            MeshRegistry().emplace(m_id, this);
+        }
+
+        Mesh::~Mesh()
+        {
+            MeshRegistry().erase(m_id);
+        }
+
+        bool Mesh::LoadModel(const std::string& path)
+        {
+            try
+            {
+                ModelData model = Utils::ModelLoader::Load(path);
+                m_vertices = std::move(model.vertices);
+                m_indices = std::move(model.indices);
+                ++m_revision;
+                return true;
+            }
+            catch (const std::exception&)
+            {
+                return false;
+            }
+        }
+
+        const std::vector<Vertex>& Mesh::GetVertices() const
+        {
+            return m_vertices;
+        }
+
+        const std::vector<uint32_t>& Mesh::GetIndices() const
+        {
+            return m_indices;
+        }
+
+        uint32_t Mesh::GetVertexCount() const
+        {
+            return static_cast<uint32_t>(m_vertices.size());
+        }
+
+        uint32_t Mesh::GetIndexCount() const
+        {
+            return static_cast<uint32_t>(m_indices.size());
+        }
+
+        uint32_t Mesh::GetId() const
+        {
+            return m_id;
+        }
+
+        uint64_t Mesh::GetRevision() const
+        {
+            return m_revision;
+        }
+
+        Mesh* Mesh::FindById(uint32_t id)
+        {
+            auto it = MeshRegistry().find(id);
+            return it == MeshRegistry().end() ? nullptr : it->second;
+        }
+
+        bool Mesh::IsAlive(uint32_t id)
+        {
+            return MeshRegistry().find(id) != MeshRegistry().end();
+        }
+    }
+}

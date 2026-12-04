@@ -24,7 +24,8 @@ namespace Singularity
                                       const SwapChain* swapChain,
                                       const Shader* shader,
                                       vk::DescriptorSetLayout descriptorSetLayout = nullptr,
-                                      vk::Format depthFormat = vk::Format::eUndefined);
+                                      vk::Format depthFormat = vk::Format::eUndefined,
+                                      bool transparent = false);
             ~GraphicsPipeline() = default;
 
             GraphicsPipeline(const GraphicsPipeline&) = delete;

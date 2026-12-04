@@ -14,7 +14,8 @@ namespace Singularity
                                            const SwapChain* swapChain,
                                            const Shader* shader,
                                            vk::DescriptorSetLayout descriptorSetLayout,
-                                           vk::Format depthFormat)
+                                           vk::Format depthFormat,
+                                           bool transparent)
         {
             if (!device || !device->GetDevice())
                 throw std::runtime_error("Cannot create a graphics pipeline without a logical device");
@@ -67,13 +68,19 @@ namespace Singularity
 
             vk::PipelineDepthStencilStateCreateInfo depthStencil;
             depthStencil.depthTestEnable = depthEnabled ? vk::True : vk::False;
-            depthStencil.depthWriteEnable = depthEnabled ? vk::True : vk::False;
+            depthStencil.depthWriteEnable = (depthEnabled && !transparent) ? vk::True : vk::False;
             depthStencil.depthCompareOp = vk::CompareOp::eLess;
             depthStencil.depthBoundsTestEnable = vk::False;
             depthStencil.stencilTestEnable = vk::False;
 
             vk::PipelineColorBlendAttachmentState colorBlendAttachment;
-            colorBlendAttachment.blendEnable = vk::False;
+            colorBlendAttachment.blendEnable = transparent ? vk::True : vk::False;
+            colorBlendAttachment.srcColorBlendFactor = vk::BlendFactor::eSrcAlpha;
+            colorBlendAttachment.dstColorBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha;
+            colorBlendAttachment.colorBlendOp = vk::BlendOp::eAdd;
+            colorBlendAttachment.srcAlphaBlendFactor = vk::BlendFactor::eOne;
+            colorBlendAttachment.dstAlphaBlendFactor = vk::BlendFactor::eOneMinusSrcAlpha;
+            colorBlendAttachment.alphaBlendOp = vk::BlendOp::eAdd;
             colorBlendAttachment.colorWriteMask =
                 vk::ColorComponentFlagBits::eR |
                 vk::ColorComponentFlagBits::eG |

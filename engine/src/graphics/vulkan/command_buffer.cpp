@@ -14,17 +14,13 @@ namespace Singularity
         CommandBuffer::CommandBuffer(const Device* device,
                                      const SwapChain* swapChain,
                                      const GraphicsPipeline* pipeline,
-                                     const VertexBuffer* vertexBuffer,
-                                     const IndexBuffer* indexBuffer,
-                                     const UniformDescriptorSet* uniformDescriptorSet,
                                      const std::vector<DepthBuffer>* depthBuffers,
-                                     uint32_t frameCount)
+                                     uint32_t frameCount,
+                                     const GraphicsPipeline* transparentPipeline)
             : m_device(device),
               m_swapChain(swapChain),
               m_pipeline(pipeline),
-              m_vertexBuffer(vertexBuffer),
-              m_indexBuffer(indexBuffer),
-              m_uniformDescriptorSet(uniformDescriptorSet),
+              m_transparentPipeline(transparentPipeline),
               m_depthBuffers(depthBuffers)
         {
             if (!device || !device->GetDevice())
@@ -33,18 +29,10 @@ namespace Singularity
                 throw std::runtime_error("Cannot create command buffers without a swap chain");
             if (!pipeline || !pipeline->GetPipeline())
                 throw std::runtime_error("Cannot record commands without a graphics pipeline");
-            if (!vertexBuffer || !vertexBuffer->IsValid())
-                throw std::runtime_error("Cannot record commands without a vertex buffer");
-            if (!indexBuffer || !indexBuffer->IsValid())
-                throw std::runtime_error("Cannot record commands without a index buffer");
-            if (!uniformDescriptorSet)
-                throw std::runtime_error("Cannot record commands without a uniform descriptor set");
             if (!depthBuffers || depthBuffers->size() < frameCount)
                 throw std::runtime_error("Cannot record commands without depth buffers");
             if (frameCount == 0)
                 throw std::runtime_error("Cannot create command buffers without frames");
-            if (uniformDescriptorSet->GetFrameCount() != frameCount)
-                throw std::runtime_error("Descriptor set frame count does not match command buffer frame count");
 
             vk::CommandPoolCreateInfo poolInfo;
             poolInfo.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
@@ -65,15 +53,16 @@ namespace Singularity
 #endif
         }
 
-        void CommandBuffer::Record(uint32_t imageIndex, uint32_t frameIndex)
+        void CommandBuffer::Record(uint32_t imageIndex,
+                                   uint32_t frameIndex,
+                                   const std::vector<MeshDrawCommand>& draws)
         {
             vk::raii::CommandBuffer& commandBuffer = m_commandBuffers.at(frameIndex);
             const vk::CommandBuffer commandBufferHandle = commandBuffer;
             if (!commandBufferHandle)
                 throw std::runtime_error("Cannot record commands: command buffer is not allocated");
-            if (!m_swapChain || !m_pipeline || !m_vertexBuffer || !m_indexBuffer ||
-                !m_uniformDescriptorSet || !m_depthBuffers)
-                throw std::runtime_error("Cannot record commands: swap chain, pipeline or geometry resources are missing");
+            if (!m_swapChain || !m_pipeline || !m_depthBuffers)
+                throw std::runtime_error("Cannot record commands: swap chain, pipeline or depth buffers are missing");
             if (imageIndex >= m_swapChain->GetImageCount())
                 throw std::out_of_range("Swap chain image index is out of range");
             if (frameIndex >= m_depthBuffers->size())
@@ -138,19 +127,10 @@ namespace Singularity
             commandBuffer.bindPipeline(
                 vk::PipelineBindPoint::eGraphics,
                 static_cast<vk::Pipeline>(*m_pipeline->GetPipeline()));
-
-            const vk::DescriptorSet descriptorSet = m_uniformDescriptorSet->GetDescriptorSet(frameIndex);
-            if (!descriptorSet)
-                throw std::runtime_error("Cannot record commands: uniform descriptor set is invalid");
+            const GraphicsPipeline* currentPipeline = m_pipeline;
 
             const vk::PipelineLayout pipelineLayout =
                 static_cast<vk::PipelineLayout>(*m_pipeline->GetPipelineLayout());
-            commandBuffer.bindDescriptorSets(
-                vk::PipelineBindPoint::eGraphics,
-                pipelineLayout,
-                0,
-                descriptorSet,
-                {});
 
             const vk::Viewport viewport(
                 0.0f, static_cast<float>(extent.height),
@@ -161,11 +141,38 @@ namespace Singularity
             const vk::Rect2D scissor(vk::Offset2D(0, 0), extent);
             commandBuffer.setScissor(0, scissor);
 
-            const vk::Buffer vertexBufferHandle = m_vertexBuffer->GetBuffer();
-            commandBuffer.bindVertexBuffers(0, vertexBufferHandle, {0});
-            const vk::Buffer indexBufferHandle = m_indexBuffer->GetBuffer();
-            commandBuffer.bindIndexBuffer(indexBufferHandle, 0, vk::IndexType::eUint32);
-            commandBuffer.drawIndexed(m_indexBuffer->GetIndicesCount(), 1, 0, 0, 0);
+            for (const MeshDrawCommand& draw : draws)
+            {
+                if (!draw.vertexBuffer || !draw.indexBuffer || !draw.descriptorSet)
+                    continue;
+
+                const GraphicsPipeline* desiredPipeline =
+                    (draw.transparent && m_transparentPipeline) ? m_transparentPipeline : m_pipeline;
+                if (desiredPipeline != currentPipeline)
+                {
+                    commandBuffer.bindPipeline(
+                        vk::PipelineBindPoint::eGraphics,
+                        static_cast<vk::Pipeline>(*desiredPipeline->GetPipeline()));
+                    currentPipeline = desiredPipeline;
+                }
+
+                const vk::Buffer drawVertexBuffer = draw.vertexBuffer->GetBuffer();
+                commandBuffer.bindVertexBuffers(0, drawVertexBuffer, {0});
+                const vk::Buffer drawIndexBuffer = draw.indexBuffer->GetBuffer();
+                commandBuffer.bindIndexBuffer(drawIndexBuffer, 0, vk::IndexType::eUint32);
+
+                const vk::DescriptorSet drawDescriptorSet =
+                    draw.descriptorSet->GetDescriptorSet(frameIndex);
+                commandBuffer.bindDescriptorSets(
+                    vk::PipelineBindPoint::eGraphics,
+                    pipelineLayout,
+                    0,
+                    drawDescriptorSet,
+                    {draw.dynamicOffset});
+
+                commandBuffer.drawIndexed(
+                    draw.indexBuffer->GetIndicesCount(), 1, 0, 0, 0);
+            }
             commandBuffer.endRendering();
 
             TransitionImageLayout(

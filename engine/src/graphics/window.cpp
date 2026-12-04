@@ -83,7 +83,7 @@ namespace Singularity
 
         SDL_WindowFlags flags = 0;
         if (properties.resizable) flags |= SDL_WINDOW_RESIZABLE;
-        if (properties.hight_dpi)   flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        if (properties.high_dpi)   flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
 
         switch (properties.api)
         {

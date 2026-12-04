@@ -7,6 +7,12 @@ namespace Singularity
     struct ApplicationProperties;
     class Window;
 
+    namespace Scene
+    {
+        class Scene;
+        class SceneManager;
+    }
+
     class SINGULARITY_EXPORT RenderPipeline
     {
     public:
@@ -19,10 +25,26 @@ namespace Singularity
             m_isInitialized = true;
         }
         virtual void Draw() {}
-        virtual void Destroy() { m_isInitialized = false; m_window = nullptr; }
+        virtual void Destroy()
+        {
+            m_isInitialized = false;
+            m_window = nullptr;
+            m_scene = nullptr;
+            m_sceneManager = nullptr;
+        }
+
+        void SetScene(Scene::Scene* scene) { m_scene = scene; }
+        Scene::Scene* GetScene() const { return m_scene; }
+
+        void SetSceneManager(Scene::SceneManager* sceneManager) { m_sceneManager = sceneManager; }
+        Scene::SceneManager* GetSceneManager() const { return m_sceneManager; }
+
+        Scene::Scene* GetRenderScene() const;
     protected:
         ApplicationProperties* m_applicationProperties = nullptr;
         Window* m_window = nullptr;
+        Scene::Scene* m_scene = nullptr;
+        Scene::SceneManager* m_sceneManager = nullptr;
         bool m_isInitialized = false;
     };
 

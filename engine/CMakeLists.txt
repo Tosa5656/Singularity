@@ -6,7 +6,18 @@ option(SINGULARITY_ENABLE_OPENGL "Enable OpenGL backend" ON)
 option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
 
 set(LIBRARY_SOURCES src/graphics/window.cpp
-        src/graphics/texture.cpp)
+        src/graphics/texture.cpp
+        src/graphics/scene_render.cpp
+        src/scene/gameobject.cpp
+        src/scene/scene.cpp
+        src/components/component.cpp
+        src/components/transform.cpp
+        src/components/camera.cpp
+        src/components/light.cpp
+        src/components/material.cpp
+        src/components/mesh.cpp
+        src/components/meshrenderer.cpp
+        src/utils/model.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/shaders.cpp
         src/graphics/opengl/buffer.cpp

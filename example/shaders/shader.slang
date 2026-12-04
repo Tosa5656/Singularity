@@ -1,3 +1,7 @@
+#ifndef SINGULARITY_MAX_LIGHTS
+#define SINGULARITY_MAX_LIGHTS 8
+#endif
+
 struct VSInput
 {
     float3 position;
@@ -15,15 +19,28 @@ struct VSOutput
     float3 normal;
 };
 
+struct LightData
+{
+    float4 position;
+    float4 direction;
+    float4 color;
+    float4 ambient;
+    float4 attenuation;
+    float4 cutoff;
+};
+
 struct UniformBuffer
 {
     float4x4 model;
     float4x4 view;
     float4x4 projection;
     float4x4 normalMatrix;
-    float3 lightColor;
-    float3 lightPosition;
-    float3 viewPosition;
+    float4 color;
+    float4 viewPosition;
+    float4 materialAmbient;
+    float4 materialSpecular;
+    LightData lights[SINGULARITY_MAX_LIGHTS];
+    uint lightCount;
 };
 ConstantBuffer<UniformBuffer> ubo;
 
@@ -39,9 +56,8 @@ VSOutput vertMain(VSInput vertex)
 
     output.position = mul(ubo.projection, mul(ubo.view, worldPos));
     output.fragPosition = worldPos.xyz;
-    output.color = vertex.color;
+    output.color = vertex.color * ubo.color.rgb;
     output.uv = vertex.uv;
-
     output.normal = mul((float3x3)ubo.normalMatrix, vertex.normal);
 
     return output;
@@ -50,27 +66,62 @@ VSOutput vertMain(VSInput vertex)
 [shader("fragment")]
 float4 fragMain(VSOutput vertex) : SV_TARGET
 {
-    float ambientStrength = 0.1;
-    float3 ambient = ambientStrength * ubo.lightColor;
-
-    float3 norm = normalize(vertex.normal);
-    float3 toLight = ubo.lightPosition - vertex.fragPosition;
-    float3 lightDir = normalize(toLight);
-
-    float dist = length(toLight);
-    float attenuation = 1.0 / (1.0 + 0.09 * dist + 0.032 * dist * dist);
-
-    float diff = max(dot(norm, lightDir), 0.0);
-    float3 diffuse = diff * ubo.lightColor * attenuation;
-
-    float specularStrength = 0.5;
-    float shininess = 128.0;
-    float3 viewDir = normalize(ubo.viewPosition - vertex.fragPosition);
-    float3 halfDir = normalize(lightDir + viewDir);
-    float spec = diff > 0.0 ? pow(max(dot(norm, halfDir), 0.0), shininess) : 0.0;
-    float3 specular = specularStrength * spec * ubo.lightColor * attenuation;
-
     float4 texel = uTexture.Sample(vertex.uv);
     float3 albedo = vertex.color * texel.rgb;
-    return float4((ambient + diffuse) * albedo + specular, texel.a);
+
+    float3 ka = ubo.materialAmbient.rgb;
+    float3 ks = ubo.materialSpecular.rgb;
+    float shininess = max(ubo.materialSpecular.a, 1.0);
+
+    float3 N = vertex.normal;
+    float normalLengthSquared = dot(N, N);
+    N = normalLengthSquared > 1e-12 ? N * rsqrt(normalLengthSquared) : float3(0.0, 1.0, 0.0);
+    float3 V = normalize(ubo.viewPosition.xyz - vertex.fragPosition);
+
+    float3 result = float3(0.0, 0.0, 0.0);
+    float3 ambient = float3(0.0, 0.0, 0.0);
+
+    for (int i = 0; i < int(ubo.lightCount); ++i)
+    {
+        LightData light = ubo.lights[i];
+        int type = int(light.position.w);
+
+        float3 L;
+        float attenuation = 1.0;
+
+        if (type == 0)
+        {
+            L = normalize(-light.direction.xyz);
+        }
+        else
+        {
+            float3 toLight = light.position.xyz - vertex.fragPosition;
+            float dist = length(toLight);
+            L = toLight / max(dist, 0.0001);
+            attenuation = 1.0 / max(light.attenuation.x + light.attenuation.y * dist
+                + light.attenuation.z * dist * dist, 0.0001);
+            attenuation = clamp(attenuation, 0.0, 1.0);
+        }
+
+        float3 R = reflect(-L, N);
+        float3 diffuse = max(dot(N, L), 0.0) * light.color.rgb * albedo;
+        float3 specular = pow(max(dot(R, V), 0.0), shininess) * light.color.rgb * ks;
+
+        float spot = 1.0;
+        if (type == 2)
+        {
+            float theta = dot(normalize(light.direction.xyz), -L);
+            float inner = light.cutoff.x;
+            float outer = light.cutoff.y;
+            spot = clamp((theta - outer) / max(inner - outer, 0.001), 0.0, 1.0);
+        }
+
+        result += (diffuse + specular) * attenuation * spot;
+        ambient += light.ambient.rgb;
+    }
+
+    result += ambient * albedo * ka;
+
+    float alpha = clamp(ubo.color.a * texel.a, 0.0, 1.0);
+    return float4(result, alpha);
 }

@@ -119,6 +119,7 @@ compile_shaders(
         EXTRA_ARGS
             -O3
             -matrix-layout-column-major
+            -DSINGULARITY_MAX_LIGHTS=${SINGULARITY_MAX_LIGHTS}
         SHADERS
             shaders/shader.slang
         STAGES
