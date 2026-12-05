@@ -29,6 +29,7 @@ namespace Singularity
             const VertexBuffer* vertexBuffer = nullptr;
             const IndexBuffer* indexBuffer = nullptr;
             const UniformDescriptorSet* descriptorSet = nullptr;
+            const GraphicsPipeline* pipeline = nullptr;
             uint32_t dynamicOffset = 0;
             bool transparent = false;
         };

@@ -4,6 +4,7 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
@@ -103,6 +104,228 @@ namespace Singularity
             {
                 return glm::cross(second - first, third - first);
             }
+
+            std::vector<uint8_t> ReadShaderSourceFile(const std::string& filePath)
+            {
+                std::ifstream file(filePath, std::ios::binary | std::ios::ate);
+                if (!file.is_open())
+                    throw std::runtime_error("Failed to open shader source: " + filePath);
+
+                const std::streamoff fileSize = file.tellg();
+                if (fileSize <= 0)
+                    throw std::runtime_error("Shader source is empty: " + filePath);
+
+                std::vector<uint8_t> contents(static_cast<size_t>(fileSize));
+                file.seekg(0, std::ios::beg);
+                if (!file.read(reinterpret_cast<char*>(contents.data()), fileSize))
+                    throw std::runtime_error("Failed to read shader source: " + filePath);
+
+                return contents;
+            }
+        }
+
+        ShaderPackReader ResourceManager::LoadShaderPack(const std::string& filePath)
+        {
+            ShaderPackReader reader;
+            if (!reader.LoadFromFile(filePath))
+                throw std::runtime_error("Failed to load shader pack: " + filePath);
+
+            return reader;
+        }
+
+        ShaderPackWriter ResourceManager::CreateShaderPack(const std::vector<ShaderPackSource>& sources)
+        {
+            ShaderPackWriter writer;
+
+            for (const ShaderPackSource& source : sources)
+            {
+                if (source.api == ShaderAPI::Unknown)
+                    throw std::runtime_error("Shader pack source has an unknown API: " + source.filePath);
+                if (source.stage == ShaderStage::Unknown)
+                    throw std::runtime_error("Shader pack source has an unknown stage: " + source.filePath);
+                if (source.filePath.empty())
+                    throw std::runtime_error("Shader pack source has an empty file path");
+
+                const std::vector<uint8_t> contents = ReadShaderSourceFile(source.filePath);
+                if (source.format == ShaderSourceFormat::Binary)
+                {
+                    writer.AddBinary(
+                        source.api,
+                        source.stage,
+                        contents.data(),
+                        contents.size(),
+                        source.variantHash);
+                }
+                else
+                {
+                    const std::string_view text(
+                        reinterpret_cast<const char*>(contents.data()),
+                        contents.size());
+                    writer.AddText(source.api, source.stage, text, source.variantHash);
+                }
+            }
+
+            return writer;
+        }
+
+        bool ResourceManager::CreateShaderPack(
+            const std::string& filePath,
+            const std::vector<ShaderPackSource>& sources)
+        {
+            return CreateShaderPack(sources).SaveToFile(filePath);
+        }
+
+        void ShaderPackWriter::AddBinary(
+            ShaderAPI api,
+            ShaderStage stage,
+            const void* data,
+            size_t sizeInBytes,
+            uint32_t variantHash)
+        {
+            if (!data || sizeInBytes == 0)
+                return;
+
+            if (sizeInBytes > std::numeric_limits<uint32_t>::max())
+                throw std::runtime_error("Shader binary is too large for a shader pack");
+
+            const size_t padding = (4 - (m_dataBlob.size() % 4)) % 4;
+            m_dataBlob.insert(m_dataBlob.end(), padding, 0);
+
+            if (m_dataBlob.size() > std::numeric_limits<uint32_t>::max() - sizeInBytes)
+                throw std::runtime_error("Shader pack data exceeds the 32-bit offset limit");
+
+            ShaderPackEntry entry{};
+            entry.api = api;
+            entry.stage = stage;
+            entry.offset = static_cast<uint32_t>(m_dataBlob.size());
+            entry.size = static_cast<uint32_t>(sizeInBytes);
+            entry.reserved = variantHash;
+
+            m_entries.push_back(entry);
+
+            const auto* bytePtr = static_cast<const uint8_t*>(data);
+            m_dataBlob.insert(m_dataBlob.end(), bytePtr, bytePtr + sizeInBytes);
+        }
+
+        void ShaderPackWriter::AddText(
+            ShaderAPI api,
+            ShaderStage stage,
+            std::string_view sourceCode,
+            uint32_t variantHash)
+        {
+            const std::string terminated(sourceCode);
+            AddBinary(api, stage, terminated.c_str(), terminated.size() + 1, variantHash);
+        }
+
+        void ShaderPackWriter::AddSpirv(
+            ShaderAPI api,
+            ShaderStage stage,
+            const std::vector<uint32_t>& spirv,
+            uint32_t variantHash)
+        {
+            AddBinary(api, stage, spirv.data(), spirv.size() * sizeof(uint32_t), variantHash);
+        }
+
+        bool ShaderPackWriter::SaveToFile(const std::string& filePath) const
+        {
+            if (m_entries.size() > std::numeric_limits<uint32_t>::max())
+                return false;
+
+            std::ofstream file(filePath, std::ios::binary);
+            if (!file.is_open())
+                return false;
+
+            ShaderPackHeader header{};
+            header.entryCount = static_cast<uint32_t>(m_entries.size());
+
+            const size_t dataStartOffset =
+                sizeof(ShaderPackHeader) + m_entries.size() * sizeof(ShaderPackEntry);
+            if (dataStartOffset > std::numeric_limits<uint32_t>::max())
+                return false;
+
+            file.write(reinterpret_cast<const char*>(&header), sizeof(header));
+
+            for (ShaderPackEntry entry : m_entries)
+            {
+                entry.offset += static_cast<uint32_t>(dataStartOffset);
+                file.write(reinterpret_cast<const char*>(&entry), sizeof(entry));
+            }
+
+            if (!m_dataBlob.empty())
+            {
+                file.write(
+                    reinterpret_cast<const char*>(m_dataBlob.data()),
+                    static_cast<std::streamsize>(m_dataBlob.size()));
+            }
+
+            return file.good();
+        }
+
+        bool ShaderPackReader::LoadFromFile(const std::string& filePath)
+        {
+            m_buffer.clear();
+            m_entryCount = 0;
+
+            std::ifstream file(filePath, std::ios::binary | std::ios::ate);
+            if (!file.is_open())
+                return false;
+
+            const std::streamsize fileSize = file.tellg();
+            if (fileSize < static_cast<std::streamsize>(sizeof(ShaderPackHeader)))
+                return false;
+
+            file.seekg(0, std::ios::beg);
+            m_buffer.resize(static_cast<size_t>(fileSize));
+            if (!file.read(reinterpret_cast<char*>(m_buffer.data()), fileSize))
+            {
+                m_buffer.clear();
+                return false;
+            }
+
+            const auto* header = reinterpret_cast<const ShaderPackHeader*>(m_buffer.data());
+            if (header->magic != SINGULARITY_SHADER_PACK_MAGIC
+                || header->version != SINGULARITY_SHADER_PACK_VERSION)
+            {
+                m_buffer.clear();
+                return false;
+            }
+
+            const size_t tableEnd =
+                sizeof(ShaderPackHeader) + static_cast<size_t>(header->entryCount) * sizeof(ShaderPackEntry);
+            if (tableEnd > m_buffer.size())
+            {
+                m_buffer.clear();
+                return false;
+            }
+
+            m_entryCount = header->entryCount;
+            return true;
+        }
+
+        std::optional<ShaderBlobView> ShaderPackReader::GetShader(
+            ShaderAPI api,
+            ShaderStage stage,
+            uint32_t variantHash) const
+        {
+            if (m_buffer.empty())
+                return std::nullopt;
+
+            const auto* entries = reinterpret_cast<const ShaderPackEntry*>(
+                m_buffer.data() + sizeof(ShaderPackHeader));
+
+            for (uint32_t i = 0; i < m_entryCount; ++i)
+            {
+                const ShaderPackEntry& entry = entries[i];
+                if (entry.api != api || entry.stage != stage || entry.reserved != variantHash)
+                    continue;
+
+                if (entry.offset > m_buffer.size() || entry.size > m_buffer.size() - entry.offset)
+                    return std::nullopt;
+
+                return ShaderBlobView{m_buffer.data() + entry.offset, entry.size};
+            }
+
+            return std::nullopt;
         }
 
         ModelData ResourceManager::LoadModel(const std::string &filePath)

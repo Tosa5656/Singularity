@@ -6,6 +6,7 @@
 
 #include "../render.h"
 #include "../scene_render.h"
+#include "../shader_reference.h"
 #include "../vertices.h"
 #include "indices.h"
 #include "uniforms.h"
@@ -13,6 +14,7 @@
 #include <singularitylib_export.h>
 #include <glad/gl.h>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <iostream>
@@ -22,6 +24,12 @@
 namespace Singularity
 {
     struct ApplicationProperties;
+
+    namespace Utils
+    {
+        class ShaderPackReader;
+    }
+
     namespace OpenGL
     {
         class SINGULARITY_EXPORT OpenGLRenderPipeline : public Singularity::RenderPipeline
@@ -54,13 +62,15 @@ namespace Singularity
             void DrawScene(const SceneDrawData& sceneData);
             SceneMesh& GetOrCreateSceneMesh(const MeshData& mesh);
             Texture& GetOrCreateTexture(const std::string& path);
+            Shader* GetOrCreateShader(const Utils::ShaderReference& reference);
             void EvictUnusedResources();
 
             void* m_context = nullptr;
             UniformBuffer m_uniformBuffer;
             Texture m_texture;
             Sampler m_sampler;
-            Shader m_shader;
+            std::unique_ptr<Utils::ShaderPackReader> m_shaderPack;
+            std::unordered_map<uint64_t, std::shared_ptr<Shader>> m_shaders;
             SceneDrawData m_sceneData;
             std::unordered_map<uint32_t, SceneMesh> m_sceneMeshes;
             std::unordered_map<std::string, SceneTexture> m_sceneTextures;

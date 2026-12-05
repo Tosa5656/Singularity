@@ -1,30 +1,88 @@
 #include "singularity/graphics/opengl/shaders.h"
 
+#include <stdexcept>
+
 namespace Singularity
 {
     namespace OpenGL
     {
+        namespace
+        {
+            const char* GetShaderStageName(uint32_t type)
+            {
+                switch (type)
+                {
+                    case GL_VERTEX_SHADER: return "VERTEX";
+                    case GL_FRAGMENT_SHADER: return "FRAGMENT";
+                    default: return "UNKNOWN";
+                }
+            }
+
+            uint32_t CompileShaderSource(const std::string& source, uint32_t type)
+            {
+                const uint32_t shader = glCreateShader(type);
+                const char* shaderCode = source.c_str();
+                glShaderSource(shader, 1, &shaderCode, nullptr);
+                glCompileShader(shader);
+
+                int success = 0;
+                char infoLog[512];
+                glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
+                if (!success)
+                {
+                    glGetShaderInfoLog(shader, 512, nullptr, infoLog);
+                    std::cout << "ERROR::SHADER::" << GetShaderStageName(type)
+                              << "::COMPILATION_FAILED\n" << infoLog << std::endl;
+                }
+
+                return shader;
+            }
+
+            uint32_t LinkShaderProgram(uint32_t vertexShader, uint32_t fragmentShader)
+            {
+                const uint32_t program = glCreateProgram();
+                glAttachShader(program, vertexShader);
+                glAttachShader(program, fragmentShader);
+                glLinkProgram(program);
+
+                int success = 0;
+                char infoLog[512];
+                glGetProgramiv(program, GL_LINK_STATUS, &success);
+                if (!success)
+                {
+                    glGetProgramInfoLog(program, 512, nullptr, infoLog);
+                    std::cout << "ERROR::SHADER::PROGRAM::LINKING_FAILED\n" << infoLog << std::endl;
+                }
+
+                glDeleteShader(vertexShader);
+                glDeleteShader(fragmentShader);
+
+                return program;
+            }
+        }
+
         Shader::Shader() = default;
 
         Shader::Shader(const std::string &vertexShaderPath, const std::string &fragmentShaderPath)
         {
-            uint32_t vertexShader = CompileShader(vertexShaderPath, GL_VERTEX_SHADER);
-            uint32_t fragmentShader = CompileShader(fragmentShaderPath, GL_FRAGMENT_SHADER);
+            const std::string vertexSource = LoadShaderSource(vertexShaderPath);
+            const std::string fragmentSource = LoadShaderSource(fragmentShaderPath);
+            if (vertexSource.empty() || fragmentSource.empty())
+                throw std::runtime_error("Failed to load shader sources");
 
-            m_shaderProgram = glCreateProgram();
-            glAttachShader(m_shaderProgram, vertexShader);
-            glAttachShader(m_shaderProgram, fragmentShader);
-            glLinkProgram(m_shaderProgram);
+            m_shaderProgram = LinkShaderProgram(
+                CompileShaderSource(vertexSource, GL_VERTEX_SHADER),
+                CompileShaderSource(fragmentSource, GL_FRAGMENT_SHADER));
+        }
 
-            int  success;
-            char infoLog[512];
-            glGetProgramiv(m_shaderProgram, GL_LINK_STATUS, &success);
-            if (!success) {
-                glGetProgramInfoLog(m_shaderProgram, 512, NULL, infoLog);
-                std::cout << "ERROR::SHADER::PROGRAM::LINKING_FAILED\n" << infoLog << std::endl;
-            }
-            glDeleteShader(vertexShader);
-            glDeleteShader(fragmentShader);
+        Shader::Shader(const ShaderSources& sources)
+        {
+            if (sources.vertex.empty() || sources.fragment.empty())
+                throw std::runtime_error("Cannot create an OpenGL shader from empty sources");
+
+            m_shaderProgram = LinkShaderProgram(
+                CompileShaderSource(sources.vertex, GL_VERTEX_SHADER),
+                CompileShaderSource(sources.fragment, GL_FRAGMENT_SHADER));
         }
 
         Shader::~Shader()
@@ -56,37 +114,6 @@ namespace Singularity
             }
 
             return *this;
-        }
-
-        uint32_t Shader::CompileShader(const std::string &path, uint32_t type)
-        {
-            uint32_t shader = glCreateShader(type);
-            std::string shaderCode = LoadShaderSource(path);
-            const char* cShaderCode = shaderCode.c_str();
-            glShaderSource(shader, 1, &cShaderCode, nullptr);
-            glCompileShader(shader);
-
-            int  success;
-            char infoLog[512];
-            glGetShaderiv(shader, GL_COMPILE_STATUS, &success);
-            if(!success)
-            {
-                glGetShaderInfoLog(shader, 512, NULL, infoLog);
-                switch (type)
-                {
-                    case GL_VERTEX_SHADER:
-                        std::cout << "ERROR::SHADER::VERTEX::COMPILATION_FAILED\n" << infoLog << std::endl;
-                        break;
-                    case GL_FRAGMENT_SHADER:
-                        std::cout << "ERROR::SHADER::FRAGMENT::COMPILATION_FAILED\n" << infoLog << std::endl;
-                        break;
-                    default:
-                        std::cout << "ERROR::SHADER::UNKNOWN::COMPILATION_FAILED\n" << infoLog << std::endl;
-                        break;
-                }
-            }
-
-            return shader;
         }
 
         void Shader::Bind()

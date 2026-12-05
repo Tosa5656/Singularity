@@ -6,13 +6,13 @@
 
 #include <glm/glm.hpp>
 
+#include <singularity/graphics/render_queue.h>
+#include <singularity/graphics/shader_reference.h>
 #include <singularity/graphics/vertices.h>
 #include <singularitylib_export.h>
 
 namespace Singularity
 {
-    inline constexpr uint32_t kTransparentQueue = 3000;
-
     struct SINGULARITY_EXPORT MeshData
     {
         const std::vector<Vertex>* vertices = nullptr;
@@ -21,7 +21,8 @@ namespace Singularity
 
         uint32_t meshId = 0;
         uint32_t materialId = 0;
-        uint32_t renderQueue = 2000;
+        Utils::ShaderReference shader;
+        uint32_t renderQueue = kGeometryQueue;
         uint64_t revision = 0;
         std::string texturePath;
         glm::vec4 color = glm::vec4(1.0f);
@@ -34,6 +35,7 @@ namespace Singularity
     {
         bool transparent = false;
         uint32_t queue = 0;
+        uint64_t shaderKey = 0;
         float distance = 0.0f;
         uint32_t materialId = 0;
         uint32_t meshId = 0;
@@ -43,6 +45,7 @@ namespace Singularity
     {
         if (left.transparent != right.transparent) return !left.transparent;
         if (left.queue != right.queue) return left.queue < right.queue;
+        if (left.shaderKey != right.shaderKey) return left.shaderKey < right.shaderKey;
         if (left.transparent)
         {
             if (left.distance != right.distance) return left.distance > right.distance;
@@ -57,8 +60,9 @@ namespace Singularity
     inline DrawSortKey MeshSortKey(const MeshData& mesh, const glm::vec3& cameraPosition)
     {
         DrawSortKey key;
-        key.transparent = mesh.renderQueue >= kTransparentQueue;
+        key.transparent = IsTransparentQueue(mesh.renderQueue);
         key.queue = mesh.renderQueue;
+        key.shaderKey = mesh.shader.GetSortKey();
         key.materialId = mesh.materialId;
         key.meshId = mesh.meshId;
 

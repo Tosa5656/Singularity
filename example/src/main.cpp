@@ -111,7 +111,7 @@ int main()
         material->SetAmbient(glm::vec3(0.9f));
         material->SetSpecular(glm::vec3(0.65f));
         material->SetShininess(64.0f);
-        material->SetRenderQueue(3000);
+        material->SetRenderQueue(RenderQueue::Transparent);
 
         cubes.push_back(cube);
     }

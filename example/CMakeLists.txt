@@ -110,11 +110,79 @@ function(compile_shaders)
     add_dependencies(${SLANG_TARGET_NAME} ${SHADER_TARGET_NAME})
 endfunction()
 
+set(SHADER_PACK_BUILDER_TARGET ShaderPackBuilder)
+
+add_executable(${SHADER_PACK_BUILDER_TARGET} tools/shader_pack_builder.cpp)
+target_link_libraries(${SHADER_PACK_BUILDER_TARGET} PRIVATE SingularityLib)
+
+function(create_shader_pack)
+    set(options "")
+    set(oneValueArgs TARGET_NAME OUTPUT)
+    set(multiValueArgs SOURCES)
+    cmake_parse_arguments(SHADER_PACK "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+    if(NOT SHADER_PACK_TARGET_NAME)
+        message(FATAL_ERROR "create_shader_pack: TARGET_NAME is required")
+    endif()
+    if(NOT SHADER_PACK_OUTPUT)
+        message(FATAL_ERROR "create_shader_pack: OUTPUT is required")
+    endif()
+    if(NOT SHADER_PACK_SOURCES)
+        message(FATAL_ERROR "create_shader_pack: SOURCES is required")
+    endif()
+
+    set(PACK_ARGS "")
+    set(PACK_DEPENDS "")
+
+    foreach(SOURCE_DESCRIPTION ${SHADER_PACK_SOURCES})
+        string(REPLACE "," ";" SOURCE_PARTS "${SOURCE_DESCRIPTION}")
+        list(LENGTH SOURCE_PARTS SOURCE_PART_COUNT)
+        if(NOT SOURCE_PART_COUNT EQUAL 4 AND NOT SOURCE_PART_COUNT EQUAL 5)
+            message(FATAL_ERROR
+                "create_shader_pack: SOURCES entries must be \"api,stage,format,file[,variant]\": ${SOURCE_DESCRIPTION}")
+        endif()
+
+        list(GET SOURCE_PARTS 0 SOURCE_API)
+        list(GET SOURCE_PARTS 1 SOURCE_STAGE)
+        list(GET SOURCE_PARTS 2 SOURCE_FORMAT)
+        list(GET SOURCE_PARTS 3 SOURCE_FILE)
+
+        list(APPEND PACK_ARGS "${SOURCE_API}" "${SOURCE_STAGE}" "${SOURCE_FORMAT}" "${SOURCE_FILE}")
+        list(APPEND PACK_DEPENDS "${SOURCE_FILE}")
+
+        if(SOURCE_PART_COUNT EQUAL 5)
+            list(GET SOURCE_PARTS 4 SOURCE_VARIANT)
+            list(APPEND PACK_ARGS "${SOURCE_VARIANT}")
+        endif()
+    endforeach()
+
+    get_filename_component(PACK_OUTPUT_DIRECTORY "${SHADER_PACK_OUTPUT}" DIRECTORY)
+    file(MAKE_DIRECTORY "${PACK_OUTPUT_DIRECTORY}")
+
+    set(PACK_TARGET "${SHADER_PACK_TARGET_NAME}_shader_pack")
+
+    add_custom_command(
+            OUTPUT "${SHADER_PACK_OUTPUT}"
+            COMMAND $<TARGET_FILE:${SHADER_PACK_BUILDER_TARGET}> "${SHADER_PACK_OUTPUT}" ${PACK_ARGS}
+            DEPENDS ${PACK_DEPENDS} ${SHADER_PACK_BUILDER_TARGET}
+            COMMENT "Creating shader pack: ${SHADER_PACK_OUTPUT}"
+            VERBATIM
+    )
+
+    add_custom_target(${PACK_TARGET} DEPENDS "${SHADER_PACK_OUTPUT}")
+
+    if(TARGET "${SHADER_PACK_TARGET_NAME}_slang_shaders")
+        add_dependencies(${PACK_TARGET} "${SHADER_PACK_TARGET_NAME}_slang_shaders")
+    endif()
+
+    add_dependencies(${SHADER_PACK_TARGET_NAME} ${PACK_TARGET})
+endfunction()
+
 
 compile_shaders(
         TARGET_NAME ExampleGame
-        OUTPUT_DIR "${CMAKE_SOURCE_DIR}/bin/shaders/vulkan"
-        GLSL_OUTPUT_DIR "${CMAKE_SOURCE_DIR}/bin/shaders/opengl"
+        OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders/vulkan"
+        GLSL_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/shaders/opengl"
         GLSL_VERSION 450
         EXTRA_ARGS
             -O3
@@ -127,5 +195,24 @@ compile_shaders(
             fragment:fragMain
 )
 
-file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/bin/assets")
-file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets/" DESTINATION "${CMAKE_SOURCE_DIR}/bin/assets")
+create_shader_pack(
+        TARGET_NAME ExampleGame
+        OUTPUT "${CMAKE_SOURCE_DIR}/bin/shaders/shaders.spk"
+        SOURCES
+            "OpenGL,Vertex,Text,${CMAKE_CURRENT_BINARY_DIR}/shaders/opengl/shader.vert"
+            "OpenGL,Fragment,Text,${CMAKE_CURRENT_BINARY_DIR}/shaders/opengl/shader.frag"
+            "Vulkan,Vertex,Binary,${CMAKE_CURRENT_BINARY_DIR}/shaders/vulkan/shader.spv"
+            "Vulkan,Fragment,Binary,${CMAKE_CURRENT_BINARY_DIR}/shaders/vulkan/shader.spv"
+)
+
+set(EXAMPLE_ASSETS_TARGET ExampleGame_copy_assets)
+
+add_custom_target(${EXAMPLE_ASSETS_TARGET} ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+            "${CMAKE_SOURCE_DIR}/bin/assets"
+        COMMENT "Copying example assets to bin/assets"
+        VERBATIM
+)
+
+add_dependencies(ExampleGame ${EXAMPLE_ASSETS_TARGET})

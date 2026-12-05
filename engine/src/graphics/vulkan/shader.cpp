@@ -16,15 +16,33 @@ namespace Singularity
                 throw std::runtime_error("Cannot create a shader module without a logical device");
 
             const std::vector<uint32_t> code = ReadFile(filePath);
-
-            vk::ShaderModuleCreateInfo createInfo;
-            createInfo.codeSize = code.size() * sizeof(uint32_t);
-            createInfo.pCode = code.data();
-            m_shaderModule = vk::raii::ShaderModule(*device->GetDevice(), createInfo);
+            Create(device, code.data(), code.size() * sizeof(uint32_t));
 
 #ifndef NDEBUG
             std::cout << "Created Vulkan shader module from " << filePath << std::endl;
 #endif
+        }
+
+        Shader::Shader(const Device* device, const uint32_t* code, size_t wordCount)
+        {
+            if (!device || !device->GetDevice())
+                throw std::runtime_error("Cannot create a shader module without a logical device");
+            if (!code || wordCount == 0)
+                throw std::runtime_error("Cannot create a Vulkan shader module from empty SPIR-V code");
+
+            Create(device, code, wordCount * sizeof(uint32_t));
+
+#ifndef NDEBUG
+            std::cout << "Created Vulkan shader module from shader pack" << std::endl;
+#endif
+        }
+
+        void Shader::Create(const Device* device, const void* code, size_t codeSize)
+        {
+            vk::ShaderModuleCreateInfo createInfo;
+            createInfo.codeSize = codeSize;
+            createInfo.pCode = static_cast<const uint32_t*>(code);
+            m_shaderModule = vk::raii::ShaderModule(*device->GetDevice(), createInfo);
         }
 
         std::vector<uint32_t> Shader::ReadFile(const std::string& filePath)

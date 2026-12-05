@@ -8,6 +8,7 @@
 #include <singularitylib_export.h>
 #include "devices.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@ namespace Singularity
         public:
             Shader();
             explicit Shader(const Device* device, const std::string& filePath);
+            Shader(const Device* device, const uint32_t* code, size_t wordCount);
             ~Shader() = default;
 
             Shader(const Shader&) = delete;
@@ -32,6 +34,7 @@ namespace Singularity
             const vk::raii::ShaderModule* GetShaderModule() const { return &m_shaderModule; }
         private:
             static std::vector<uint32_t> ReadFile(const std::string& filePath);
+            void Create(const Device* device, const void* code, size_t codeSize);
 
             vk::raii::ShaderModule m_shaderModule = nullptr;
         };

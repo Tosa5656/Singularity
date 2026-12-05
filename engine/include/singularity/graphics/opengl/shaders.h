@@ -17,11 +17,18 @@ namespace Singularity
 {
     namespace OpenGL
     {
+        struct SINGULARITY_EXPORT ShaderSources
+        {
+            std::string vertex;
+            std::string fragment;
+        };
+
         class SINGULARITY_EXPORT Shader
         {
         public:
             Shader();
             explicit Shader(const std::string &vertexShaderPath, const std::string &fragmentShaderPath);
+            explicit Shader(const ShaderSources& sources);
             ~Shader();
 
             Shader(const Shader&) = delete;
@@ -45,7 +52,6 @@ namespace Singularity
 
             uint32_t GetShaderProgramID() const { return m_shaderProgram; };
         private:
-            uint32_t CompileShader(const std::string &path, uint32_t type);
             static std::string LoadShaderSource(const std::string& filePath);
             GLint GetUniformLocation(const std::string& name) const;
 

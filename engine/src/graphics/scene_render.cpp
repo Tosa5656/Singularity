@@ -138,6 +138,7 @@ namespace Singularity
             if (material && material->IsActive())
             {
                 meshData.materialId = material->GetId();
+                meshData.shader = material->GetShader();
                 meshData.renderQueue = material->GetRenderQueue();
                 meshData.texturePath = material->GetTexturePath();
                 meshData.color = material->GetColor();

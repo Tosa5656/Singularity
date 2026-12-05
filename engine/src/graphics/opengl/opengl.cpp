@@ -1,6 +1,7 @@
 #include "singularity/graphics/opengl/opengl.h"
 #include "singularity/graphics/window.h"
 #include "singularity/graphics/vertices.h"
+#include "singularity/utils/resources.h"
 #include <SDL3/SDL.h>
 #include <cstdint>
 #include <iostream>
@@ -16,6 +17,14 @@ namespace Singularity
         {
             constexpr uint64_t kGpuCacheGraceFrames = 120;
             constexpr uint64_t kTextureRetryFrames = 120;
+
+            std::string ShaderText(const Utils::ShaderBlobView& view)
+            {
+                if (!view.data || view.size == 0)
+                    return {};
+
+                return std::string(view.AsGLSL(), view.size - 1);
+            }
         }
 
         OpenGLRenderPipeline::OpenGLRenderPipeline() = default;
@@ -72,13 +81,17 @@ namespace Singularity
             glCullFace(GL_BACK);
             glFrontFace(GL_CCW);
 
-            m_shader = Shader("shaders/opengl/shader.vert", "shaders/opengl/shader.frag");
+            m_shaderPack = std::make_unique<Utils::ShaderPackReader>(
+                Utils::ResourceManager::LoadShaderPack("shaders/shaders.spk"));
+
             m_uniformBuffer = UniformBuffer(UniformBuffer::CreateInfo{
                 0,
                 static_cast<GLsizeiptr>(sizeof(UniformBufferObject)),
                 GL_DYNAMIC_DRAW
             });
-            m_uniformBuffer.BindToShader(m_shader.GetShaderProgramID());
+
+            if (!GetOrCreateShader(Utils::ShaderReference{}))
+                throw std::runtime_error("OpenGL shaders are missing from shaders/shaders.spk");
 
             m_texture = Texture("assets/texture.png");
             m_sampler = Sampler(Singularity::SamplerCreateInfo{
@@ -142,8 +155,8 @@ namespace Singularity
             ubo.viewPosition = glm::vec4(sceneData.cameraPosition, 1.0f);
             FillLightData(ubo, sceneData.lights);
 
-            m_shader.Bind();
             m_uniformBuffer.Bind();
+            Shader* currentShader = nullptr;
 
             bool blending = false;
             glDisable(GL_BLEND);
@@ -155,7 +168,17 @@ namespace Singularity
                     mesh.vertices->empty() || mesh.indices->empty())
                     continue;
 
-                const bool transparent = mesh.renderQueue >= kTransparentQueue;
+                Shader* shader = GetOrCreateShader(mesh.shader);
+                if (!shader)
+                    continue;
+
+                if (shader != currentShader)
+                {
+                    shader->Bind();
+                    currentShader = shader;
+                }
+
+                const bool transparent = IsTransparentQueue(mesh.renderQueue);
                 if (transparent != blending)
                 {
                     blending = transparent;
@@ -193,9 +216,83 @@ namespace Singularity
             VertexBuffer::UnbindVertexArray();
             Texture::Unbind(1, m_texture.GetTarget());
             Sampler::Unbind(1);
-            m_shader.Unbind();
+            Shader::Unbind();
 
             EvictUnusedResources();
+        }
+
+        Shader* OpenGLRenderPipeline::GetOrCreateShader(const Utils::ShaderReference& reference)
+        {
+            const uint64_t key =
+                (reference.pack && reference.pack == m_shaderPack.get()
+                    && reference.variantHash == 0)
+                    ? 0
+                    : reference.GetSortKey();
+
+            const auto existing = m_shaders.find(key);
+            if (existing != m_shaders.end())
+                return existing->second.get();
+
+            if (!m_shaderPack)
+                return nullptr;
+
+            const Utils::ShaderPackReader* pack =
+                reference.pack ? reference.pack : m_shaderPack.get();
+            const uint32_t variant = reference.pack ? reference.variantHash : 0;
+
+            std::optional<Utils::ShaderBlobView> vertexShader =
+                pack->GetShader(Utils::ShaderAPI::OpenGL, Utils::ShaderStage::Vertex, variant);
+            std::optional<Utils::ShaderBlobView> fragmentShader =
+                pack->GetShader(Utils::ShaderAPI::OpenGL, Utils::ShaderStage::Fragment, variant);
+
+            uint64_t effectiveKey = key;
+            if (!vertexShader || !fragmentShader)
+            {
+                if (key == 0)
+                {
+                    std::cerr << "Warning: default OpenGL shaders are missing from the shader pack" << std::endl;
+                    return nullptr;
+                }
+
+                effectiveKey = 0;
+                const auto fallback = m_shaders.find(0);
+                if (fallback != m_shaders.end())
+                {
+                    m_shaders.emplace(key, fallback->second);
+                    return fallback->second.get();
+                }
+
+                vertexShader = m_shaderPack->GetShader(
+                    Utils::ShaderAPI::OpenGL, Utils::ShaderStage::Vertex, 0);
+                fragmentShader = m_shaderPack->GetShader(
+                    Utils::ShaderAPI::OpenGL, Utils::ShaderStage::Fragment, 0);
+                if (!vertexShader || !fragmentShader)
+                {
+                    std::cerr << "Warning: default OpenGL shaders are missing from the shader pack" << std::endl;
+                    return nullptr;
+                }
+            }
+
+            try
+            {
+                auto shader = std::make_shared<Shader>(ShaderSources{
+                    ShaderText(*vertexShader),
+                    ShaderText(*fragmentShader)
+                });
+                m_uniformBuffer.BindToShader(shader->GetShaderProgramID());
+
+                Shader* result = shader.get();
+                m_shaders.emplace(effectiveKey, shader);
+                if (effectiveKey != key)
+                    m_shaders.emplace(key, std::move(shader));
+                return result;
+            }
+            catch (const std::exception& exception)
+            {
+                std::cerr << "Warning: failed to create OpenGL shader variant "
+                          << variant << ": " << exception.what() << std::endl;
+                return nullptr;
+            }
         }
 
         OpenGLRenderPipeline::SceneMesh& OpenGLRenderPipeline::GetOrCreateSceneMesh(const MeshData& mesh)
@@ -322,7 +419,8 @@ namespace Singularity
             m_sceneTextures.clear();
             m_texture = Texture();
             m_sampler = Sampler();
-            m_shader = Shader();
+            m_shaders.clear();
+            m_shaderPack.reset();
 
             if (m_context)
             {

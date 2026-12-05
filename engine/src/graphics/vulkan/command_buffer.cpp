@@ -146,8 +146,7 @@ namespace Singularity
                 if (!draw.vertexBuffer || !draw.indexBuffer || !draw.descriptorSet)
                     continue;
 
-                const GraphicsPipeline* desiredPipeline =
-                    (draw.transparent && m_transparentPipeline) ? m_transparentPipeline : m_pipeline;
+                const GraphicsPipeline* desiredPipeline = draw.pipeline ? draw.pipeline : ((draw.transparent && m_transparentPipeline) ? m_transparentPipeline : m_pipeline);
                 if (desiredPipeline != currentPipeline)
                 {
                     commandBuffer.bindPipeline(

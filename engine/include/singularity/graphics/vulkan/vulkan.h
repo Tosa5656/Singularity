@@ -14,6 +14,7 @@
 
 #include "../render.h"
 #include "../scene_render.h"
+#include "../shader_reference.h"
 #include "instance.h"
 #include "surface.h"
 #include "devices.h"
@@ -37,6 +38,12 @@
 namespace Singularity
 {
     struct ApplicationProperties;
+
+    namespace Utils
+    {
+        class ShaderPackReader;
+    }
+
     namespace Vulkan
     {
         class SINGULARITY_EXPORT VulkanRenderPipeline : public Singularity::RenderPipeline
@@ -81,6 +88,14 @@ namespace Singularity
                 uint64_t retryFrame = 0;
             };
 
+            struct SceneShader
+            {
+                Shader shader;
+                GraphicsPipeline opaquePipeline;
+                GraphicsPipeline transparentPipeline;
+                uint64_t lastUsedFrame = 0;
+            };
+
             void RefreshSwapChain();
             void UpdateSceneUniformBuffers(uint32_t frameIndex,
                                            const SceneDrawData& sceneData,
@@ -88,6 +103,9 @@ namespace Singularity
             SceneMesh& GetOrCreateSceneMesh(const MeshData& mesh);
             SceneMaterial& GetOrCreateSceneMaterial(const MeshData& mesh);
             SceneMaterial& GetFallbackSceneMaterial();
+            GraphicsPipeline* GetOrCreateSceneShaderPipelines(
+                const Utils::ShaderReference& reference,
+                bool transparent);
             std::shared_ptr<Texture> GetOrCreateSceneTexture(const std::string& path);
             void CreateSceneUniformBuffer(uint32_t capacity);
             void GrowSceneUniformBuffer(uint32_t requiredCapacity);
@@ -103,6 +121,8 @@ namespace Singularity
             vk::raii::DescriptorPool m_sceneDescriptorPool = nullptr;
             SwapChain m_swapChain;
             std::vector<DepthBuffer> m_depthBuffers;
+            vk::Format m_depthFormat = vk::Format::eUndefined;
+            std::unique_ptr<Utils::ShaderPackReader> m_shaderPack;
             Shader m_shader;
             UniformBuffer m_uniformBuffer;
             Texture m_texture;
@@ -115,6 +135,7 @@ namespace Singularity
             std::unordered_map<uint32_t, SceneMesh> m_sceneMeshes;
             std::unordered_map<uint32_t, SceneMaterial> m_sceneMaterials;
             std::unordered_map<std::string, SceneTexture> m_sceneTextures;
+            std::unordered_map<uint64_t, SceneShader> m_sceneShaders;
             SceneMaterial m_fallbackSceneMaterial;
             std::vector<MeshDrawCommand> m_sceneDraws;
             vk::DeviceSize m_sceneUniformStride = 0;

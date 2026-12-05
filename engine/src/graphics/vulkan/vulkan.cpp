@@ -1,5 +1,6 @@
 #include "singularity/graphics/vulkan/vulkan.h"
 #include "singularity/graphics/window.h"
+#include "singularity/utils/resources.h"
 
 #include <algorithm>
 #include <array>
@@ -47,11 +48,27 @@ namespace Singularity
             m_allocator = Allocator(m_instance, &m_physicalDevice, &m_device);
             m_swapChain = SwapChain(window, &m_physicalDevice, m_device, m_surface);
             const vk::Format depthFormat = DepthBuffer::FindDepthFormat(*m_physicalDevice.GetDevice());
+            m_depthFormat = depthFormat;
             m_depthBuffers.reserve(MaxFramesInFlight);
             for (uint32_t index = 0; index < MaxFramesInFlight; ++index)
                 m_depthBuffers.emplace_back(
                     &m_allocator, &m_device, m_swapChain.GetExtent(), depthFormat);
-            m_shader = Shader(&m_device, "shaders/vulkan/shader.spv");
+            m_shaderPack = std::make_unique<Utils::ShaderPackReader>(
+                Utils::ResourceManager::LoadShaderPack("shaders/shaders.spk"));
+            const std::optional<Utils::ShaderBlobView> vertexShader =
+                m_shaderPack->GetShader(Utils::ShaderAPI::Vulkan, Utils::ShaderStage::Vertex);
+
+            if (!vertexShader
+                || vertexShader->size == 0
+                || vertexShader->size % sizeof(uint32_t) != 0)
+            {
+                throw std::runtime_error("Vulkan shaders are missing from shaders/shaders.spk");
+            }
+
+            m_shader = Shader(
+                &m_device,
+                vertexShader->AsSpirv(),
+                vertexShader->size / sizeof(uint32_t));
 
             m_uniformDescriptorSetLayout = UniformDescriptorSetLayout(&m_device, {
                 UniformDescriptorSetLayout::DefaultUniformBinding(),
@@ -161,9 +178,11 @@ namespace Singularity
             m_commandBuffers = CommandBuffer();
             m_graphicsPipeline = GraphicsPipeline();
             m_transparentPipeline = GraphicsPipeline();
+            m_sceneShaders.clear();
 
             m_depthBuffers.clear();
             const vk::Format depthFormat = DepthBuffer::FindDepthFormat(*m_physicalDevice.GetDevice());
+            m_depthFormat = depthFormat;
             m_depthBuffers.reserve(MaxFramesInFlight);
             for (uint32_t index = 0; index < MaxFramesInFlight; ++index)
                 m_depthBuffers.emplace_back(
@@ -245,13 +264,15 @@ namespace Singularity
 
                 SceneMesh& sceneMesh = GetOrCreateSceneMesh(mesh);
                 SceneMaterial& material = GetOrCreateSceneMaterial(mesh);
+                const bool transparent = IsTransparentQueue(mesh.renderQueue);
 
                 MeshDrawCommand draw;
                 draw.vertexBuffer = &sceneMesh.vertexBuffer;
                 draw.indexBuffer = &sceneMesh.indexBuffer;
                 draw.descriptorSet = material.descriptorSet.get();
                 draw.dynamicOffset = static_cast<uint32_t>(offset);
-                draw.transparent = mesh.renderQueue >= kTransparentQueue;
+                draw.transparent = transparent;
+                draw.pipeline = GetOrCreateSceneShaderPipelines(mesh.shader, transparent);
                 m_sceneDraws.push_back(draw);
             }
         }
@@ -277,6 +298,86 @@ namespace Singularity
             sceneMesh.revision = mesh.revision;
 
             return sceneMesh;
+        }
+
+        GraphicsPipeline* VulkanRenderPipeline::GetOrCreateSceneShaderPipelines(
+            const Utils::ShaderReference& reference,
+            bool transparent)
+        {
+            if (!reference.IsValid() || !m_shaderPack
+                || !m_device.GetDevice() || !m_swapChain.GetSwapChain())
+            {
+                return nullptr;
+            }
+
+            if (reference.pack == m_shaderPack.get() && reference.variantHash == 0)
+                return nullptr;
+
+            const uint64_t key = reference.GetSortKey();
+            auto found = m_sceneShaders.find(key);
+            if (found != m_sceneShaders.end())
+            {
+                found->second.lastUsedFrame = m_frameCounter;
+                return transparent
+                    ? &found->second.transparentPipeline
+                    : &found->second.opaquePipeline;
+            }
+
+            const std::optional<Utils::ShaderBlobView> vertexShader =
+                reference.pack->GetShader(
+                    Utils::ShaderAPI::Vulkan,
+                    Utils::ShaderStage::Vertex,
+                    reference.variantHash);
+
+            if (!vertexShader
+                || vertexShader->size == 0
+                || vertexShader->size % sizeof(uint32_t) != 0)
+            {
+                static bool warnedMissingVariant = false;
+                if (!warnedMissingVariant)
+                {
+                    std::cerr << "Warning: shader variant " << reference.variantHash
+                              << " is missing from the Vulkan shader pack; "
+                              << "using the default pipeline" << std::endl;
+                    warnedMissingVariant = true;
+                }
+                return nullptr;
+            }
+
+            try
+            {
+                SceneShader sceneShader;
+                sceneShader.shader = Shader(
+                    &m_device,
+                    vertexShader->AsSpirv(),
+                    vertexShader->size / sizeof(uint32_t));
+                sceneShader.opaquePipeline = GraphicsPipeline(
+                    &m_device,
+                    &m_swapChain,
+                    &sceneShader.shader,
+                    **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                    m_depthFormat,
+                    false);
+                sceneShader.transparentPipeline = GraphicsPipeline(
+                    &m_device,
+                    &m_swapChain,
+                    &sceneShader.shader,
+                    **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                    m_depthFormat,
+                    true);
+                sceneShader.lastUsedFrame = m_frameCounter;
+
+                auto [it, inserted] = m_sceneShaders.emplace(key, std::move(sceneShader));
+                (void)inserted;
+                return transparent
+                    ? &it->second.transparentPipeline
+                    : &it->second.opaquePipeline;
+            }
+            catch (const std::exception& exception)
+            {
+                std::cerr << "Warning: failed to create Vulkan pipeline for shader variant " << reference.variantHash << ": " << exception.what() << std::endl;
+                return nullptr;
+            }
         }
 
         VulkanRenderPipeline::SceneMaterial& VulkanRenderPipeline::GetOrCreateSceneMaterial(const MeshData& mesh)
@@ -477,6 +578,14 @@ namespace Singularity
                 else
                     ++it;
             }
+
+            for (auto it = m_sceneShaders.begin(); it != m_sceneShaders.end();)
+            {
+                if (expired(it->second.lastUsedFrame))
+                    it = m_sceneShaders.erase(it);
+                else
+                    ++it;
+            }
         }
 
         void VulkanRenderPipeline::Draw()
@@ -591,6 +700,8 @@ namespace Singularity
             m_fallbackSceneMaterial = SceneMaterial();
             m_sceneMeshes.clear();
             m_sceneTextures.clear();
+            m_sceneShaders.clear();
+            m_shaderPack.reset();
             m_uniformBuffer = UniformBuffer();
             m_transparentPipeline = GraphicsPipeline();
             m_graphicsPipeline = GraphicsPipeline();

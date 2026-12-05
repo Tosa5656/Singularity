@@ -50,6 +50,33 @@ namespace Singularity
             return !m_texturePath.empty();
         }
 
+        void Material::SetShader(const Utils::ShaderReference& shader)
+        {
+            m_shader = shader;
+        }
+
+        const Utils::ShaderReference& Material::GetShader() const
+        {
+            return m_shader;
+        }
+
+        void Material::SetShaderPack(const Utils::ShaderPackReader& shaderPack, uint32_t variantHash)
+        {
+            m_shader.pack = &shaderPack;
+            m_shader.variantHash = variantHash;
+        }
+
+        void Material::SetShaderPack(const Utils::ShaderPackReader* shaderPack, uint32_t variantHash)
+        {
+            m_shader.pack = shaderPack;
+            m_shader.variantHash = variantHash;
+        }
+
+        bool Material::HasCustomShader() const
+        {
+            return m_shader.IsValid();
+        }
+
         void Material::SetAmbient(const glm::vec3& ambient)
         {
             m_ambient = ambient;
@@ -85,6 +112,11 @@ namespace Singularity
             m_renderQueue = queue;
         }
 
+        void Material::SetRenderQueue(RenderQueue queue)
+        {
+            m_renderQueue = static_cast<uint32_t>(queue);
+        }
+
         uint32_t Material::GetRenderQueue() const
         {
             return m_renderQueue;
@@ -92,7 +124,7 @@ namespace Singularity
 
         bool Material::IsTransparent() const
         {
-            return m_renderQueue >= kTransparentQueue;
+            return IsTransparentQueue(m_renderQueue);
         }
     }
 }

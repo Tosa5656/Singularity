@@ -5,6 +5,8 @@
 
 #include <glm/glm.hpp>
 
+#include <singularity/graphics/render_queue.h>
+#include <singularity/graphics/shader_reference.h>
 #include <singularitylib_export.h>
 
 #include "component.h"
@@ -40,7 +42,16 @@ namespace Singularity
             void SetShininess(float shininess);
             float GetShininess() const;
 
+            void SetShader(const Utils::ShaderReference& shader);
+            const Utils::ShaderReference& GetShader() const;
+            void SetShaderPack(const Utils::ShaderPackReader& shaderPack,
+                               uint32_t variantHash = 0);
+            void SetShaderPack(const Utils::ShaderPackReader* shaderPack,
+                               uint32_t variantHash = 0);
+            bool HasCustomShader() const;
+
             void SetRenderQueue(uint32_t queue);
+            void SetRenderQueue(RenderQueue queue);
             uint32_t GetRenderQueue() const;
             bool IsTransparent() const;
         private:
@@ -50,7 +61,8 @@ namespace Singularity
             glm::vec3 m_ambient = glm::vec3(1.0f);
             glm::vec3 m_specular = glm::vec3(0.5f);
             float m_shininess = 32.0f;
-            uint32_t m_renderQueue = 2000;
+            Utils::ShaderReference m_shader;
+            uint32_t m_renderQueue = kGeometryQueue;
         };
     }
 }
