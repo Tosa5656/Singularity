@@ -17,6 +17,7 @@
 
 #include "scene/gameobject.h"
 #include "scene/scene.h"
+
 #include "components/component.h"
 #include "components/transform.h"
 #include "components/camera.h"
@@ -24,3 +25,6 @@
 #include "components/material.h"
 #include "components/mesh.h"
 #include "components/meshrenderer.h"
+
+#include "utils/model.h"
+#include "utils/input.h"

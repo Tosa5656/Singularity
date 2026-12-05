@@ -7,6 +7,7 @@
 #include <unordered_map>
 
 #include "render.h"
+#include "../utils/input.h"
 #ifdef SINGULARITY_ENABLE_OPENGL
 #include "opengl/opengl.h"
 #endif
@@ -62,6 +63,7 @@ namespace Singularity
         Window& operator=(Window&&) noexcept;
 
         void HandleEvent(SDL_Event* event);
+        void UpdateInput();
         void Update();
         
         uint32_t GetWidth() const;
@@ -80,6 +82,8 @@ namespace Singularity
 
         void* GetBackendHandle() const;
         NativeWindowHandle GetNativeHandle() const;
+        Input::InputManager* GetInputManager() { return &m_input; }
+        const Input::InputManager* GetInputManager() const { return &m_input; }
 
         RenderPipeline* GetPipeline() const { return m_pipeline.get(); }
         void SetScene(Scene::Scene* scene)
@@ -103,6 +107,7 @@ namespace Singularity
         void* m_backendContext = nullptr;
         std::unique_ptr<RenderPipeline> m_pipeline;
         EventCallbackFunction m_eventCallback;
+        Input::InputManager m_input;
     };
 
     struct SINGULARITY_EXPORT Version

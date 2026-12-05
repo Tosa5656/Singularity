@@ -7,6 +7,7 @@
 using namespace Singularity;
 using namespace Singularity::Scene;
 using namespace Singularity::Components;
+using namespace Singularity::Input;
 
 int main()
 {
@@ -126,6 +127,11 @@ int main()
     while (application.IsRunning())
     {
         application.PollEvents();
+
+        const bool wPressed = window->GetInputManager()->IsPressed(KeyCode::W) || window2->GetInputManager()->IsPressed(KeyCode::W);
+
+        if (wPressed)
+            std::cout << "W" << std::endl;
 
         const auto currentTime = std::chrono::steady_clock::now();
         const float deltaTime = std::chrono::duration<float>(currentTime - previousTime).count();

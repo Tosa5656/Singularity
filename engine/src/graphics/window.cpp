@@ -163,6 +163,8 @@ namespace Singularity
             m_impl->handle = nullptr;
             throw;
         }
+
+        m_input.SetWindow(m_impl->handle);
     }
 
     Window::~Window()
@@ -187,7 +189,8 @@ namespace Singularity
           m_applicationProperties(other.m_applicationProperties),
           m_backendContext(other.m_backendContext),
           m_pipeline(std::move(other.m_pipeline)),
-          m_eventCallback(std::move(other.m_eventCallback))
+          m_eventCallback(std::move(other.m_eventCallback)),
+          m_input(std::move(other.m_input))
     {
         other.m_shouldClose = false;
         other.m_minimized = false;
@@ -225,6 +228,7 @@ namespace Singularity
         m_backendContext = other.m_backendContext;
         m_pipeline = std::move(other.m_pipeline);
         m_eventCallback = std::move(other.m_eventCallback);
+        m_input = std::move(other.m_input);
 
         other.m_shouldClose = false;
         other.m_minimized = false;
@@ -276,6 +280,12 @@ namespace Singularity
             default:
                 break;
         }
+    }
+
+    void Window::UpdateInput()
+    {
+        if (m_impl && m_impl->handle)
+            m_input.Update();
     }
 
     void Window::Update()
@@ -421,6 +431,9 @@ namespace Singularity
             if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                 DestroyWindow(it->second);
         }
+
+        for (auto& entry : s_windows)
+            entry.second->UpdateInput();
     }
 
     void Application::Destroy()
