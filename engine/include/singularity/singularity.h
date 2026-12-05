@@ -26,5 +26,5 @@
 #include "components/mesh.h"
 #include "components/meshrenderer.h"
 
-#include "utils/model.h"
 #include "utils/input.h"
+#include "utils/resources.h"

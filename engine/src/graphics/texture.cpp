@@ -59,62 +59,6 @@ namespace Singularity
         return static_cast<uint32_t>(std::bit_width(largestDimension));
     }
 
-    TextureData TextureData::LoadFromFile(
-        const std::string& filePath,
-        int desiredChannels,
-        bool flipVertically)
-    {
-        if (filePath.empty())
-            throw std::runtime_error("Cannot load a texture from an empty file path");
-        if (desiredChannels < 0 || desiredChannels > 4)
-            throw std::runtime_error("Texture channel count must be between 0 and 4");
-
-        int width = 0;
-        int height = 0;
-        int channels = 0;
-
-        stbi_set_flip_vertically_on_load(flipVertically ? 1 : 0);
-        stbi_uc* loadedPixels = stbi_load(
-            filePath.c_str(), &width, &height, &channels, desiredChannels);
-        stbi_set_flip_vertically_on_load(0);
-
-        if (!loadedPixels)
-        {
-            const char* reason = stbi_failure_reason();
-            throw std::runtime_error(
-                "Failed to load texture '" + filePath + "': " +
-                (reason ? reason : "unknown error"));
-        }
-
-        if (width <= 0 || height <= 0)
-        {
-            stbi_image_free(loadedPixels);
-            throw std::runtime_error("Loaded texture '" + filePath + "' has invalid dimensions");
-        }
-
-        const int actualChannels = desiredChannels > 0 ? desiredChannels : channels;
-        if (actualChannels <= 0)
-        {
-            stbi_image_free(loadedPixels);
-            throw std::runtime_error("Loaded texture '" + filePath + "' has no channels");
-        }
-
-        TextureData data;
-        data.width = static_cast<uint32_t>(width);
-        data.height = static_cast<uint32_t>(height);
-        data.channels = static_cast<uint32_t>(actualChannels);
-        data.rowPitch = data.width * data.channels;
-
-        const size_t byteCount =
-            static_cast<size_t>(data.rowPitch) * static_cast<size_t>(data.height);
-        data.pixels.resize(byteCount);
-        std::memcpy(data.pixels.data(), loadedPixels, byteCount);
-
-        stbi_image_free(loadedPixels);
-
-        return data;
-    }
-
     TextureCreateInfo TextureCreateInfo::FromData(
         const TextureData& data,
         TextureFormat format,

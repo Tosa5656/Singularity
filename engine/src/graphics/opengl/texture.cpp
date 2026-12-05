@@ -1,4 +1,5 @@
 #include "singularity/graphics/opengl/texture.h"
+#include "singularity/utils/resources.h"
 
 #include <algorithm>
 #include <iostream>
@@ -222,7 +223,7 @@ namespace Singularity
             const std::string& filePath,
             TextureFormat format,
             bool generateMipmaps)
-            : Texture(Singularity::TextureData::LoadFromFile(filePath), format, generateMipmaps) {}
+            : Texture(Utils::ResourceManager::LoadTexture(filePath), format, generateMipmaps) {}
 
         Texture::Texture(
             const Singularity::TextureData& data,
@@ -327,8 +328,7 @@ namespace Singularity
                     static_cast<GLsizei>(storageDepth));
             }
 
-            glTexParameteri(m_target, GL_TEXTURE_MIN_FILTER,
-                            m_mipLevels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+            glTexParameteri(m_target, GL_TEXTURE_MIN_FILTER, m_mipLevels > 1 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
             glTexParameteri(m_target, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             glTexParameteri(m_target, GL_TEXTURE_WRAP_S, GL_REPEAT);
             glTexParameteri(m_target, GL_TEXTURE_WRAP_T, GL_REPEAT);

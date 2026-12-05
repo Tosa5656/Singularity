@@ -17,8 +17,8 @@ set(LIBRARY_SOURCES src/graphics/window.cpp
         src/components/material.cpp
         src/components/mesh.cpp
         src/components/meshrenderer.cpp
-        src/utils/model.cpp
-        src/utils/input.cpp)
+        src/utils/input.cpp
+        src/utils/resources.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/shaders.cpp
         src/graphics/opengl/buffer.cpp

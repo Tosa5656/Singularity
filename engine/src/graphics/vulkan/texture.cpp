@@ -1,4 +1,5 @@
 #include "singularity/graphics/vulkan/texture.h"
+#include "singularity/utils/resources.h"
 
 #include <volk.h>
 #include <vk_mem_alloc.h>
@@ -253,7 +254,7 @@ namespace Singularity
             const std::string& filePath,
             TextureFormat format,
             bool generateMipmaps)
-            : Texture(allocator, device, Singularity::TextureData::LoadFromFile(filePath),
+            : Texture(allocator, device, Utils::ResourceManager::LoadTexture(filePath),
                       format, generateMipmaps) {}
 
         Texture::Texture(

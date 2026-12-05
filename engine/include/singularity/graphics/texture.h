@@ -111,11 +111,6 @@ namespace Singularity
         uint32_t height = 0;
         uint32_t channels = 0;
         uint32_t rowPitch = 0;
-
-        [[nodiscard]] static TextureData LoadFromFile(
-            const std::string& filePath,
-            int desiredChannels = 4,
-            bool flipVertically = true);
     };
 
     struct SINGULARITY_EXPORT TextureCreateInfo

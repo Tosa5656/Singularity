@@ -5,7 +5,7 @@
 #include <unordered_map>
 #include <utility>
 
-#include <singularity/utils/model.h>
+#include <singularity/utils/resources.h>
 
 namespace Singularity
 {
@@ -37,7 +37,7 @@ namespace Singularity
         {
             try
             {
-                ModelData model = Utils::ModelLoader::Load(path);
+                Utils::ModelData model = Utils::ResourceManager::LoadModel(path);
                 m_vertices = std::move(model.vertices);
                 m_indices = std::move(model.indices);
                 ++m_revision;
