@@ -1,9 +1,10 @@
 #include "singularity/graphics/opengl/texture.h"
 #include "singularity/utils/resources.h"
+#include "singularity/utils/logger.h"
 
 #include <algorithm>
-#include <iostream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace Singularity
@@ -169,7 +170,7 @@ namespace Singularity
             CheckGlError("creating an OpenGL sampler");
 
 #ifndef NDEBUG
-            std::cout << "Created OpenGL sampler" << std::endl;
+            Utils::Logger::LogInfo("OpenGL", "Created OpenGL sampler");
 #endif
         }
 
@@ -345,9 +346,9 @@ namespace Singularity
             glBindTexture(m_target, 0);
 
 #ifndef NDEBUG
-            std::cout << "Created OpenGL " << static_cast<int>(m_width) << "x"
-                      << static_cast<int>(m_height) << " texture with "
-                      << m_mipLevels << " mip level(s)" << std::endl;
+            Utils::Logger::LogInfo("OpenGL", "Created OpenGL " + std::to_string(static_cast<int>(m_width)) + "x" +
+                std::to_string(static_cast<int>(m_height)) + " texture with " +
+                std::to_string(m_mipLevels) + " mip level(s)");
 #endif
         }
 

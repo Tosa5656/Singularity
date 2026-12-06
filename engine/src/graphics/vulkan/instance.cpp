@@ -1,14 +1,15 @@
 #include "singularity/graphics/vulkan/instance.h"
+#include "singularity/utils/logger.h"
 
 #include <algorithm>
 #include <cstring>
-#include <iostream>
-#include <ostream>
+#include <format>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <volk.h>
 
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace Singularity
@@ -69,7 +70,7 @@ namespace Singularity
             SetupDebugMessenger();
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan instance for application \"" << properties.application_name << "\"" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan instance for application \"" + properties.application_name + "\"");
 #endif
         }
 
@@ -81,25 +82,20 @@ namespace Singularity
         VKAPI_ATTR vk::Bool32 VKAPI_CALL Instance::DebugCallback(vk::DebugUtilsMessageSeverityFlagBitsEXT severity, vk::DebugUtilsMessageTypeFlagsEXT type, const vk::DebugUtilsMessengerCallbackDataEXT *pCallbackData, void *)
         {
             const char* severityStr = "UNKNOWN";
-            const char* colorCode = "\033[0m";
 
             switch (severity)
             {
                 case vk::DebugUtilsMessageSeverityFlagBitsEXT::eVerbose:
                     severityStr = "VERBOSE";
-                    colorCode = "\033[90m";
                     break;
                 case vk::DebugUtilsMessageSeverityFlagBitsEXT::eInfo:
                     severityStr = "INFO";
-                    colorCode = "\033[36m";
                     break;
                 case vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning:
                     severityStr = "WARNING";
-                    colorCode = "\033[33m";
                     break;
                 case vk::DebugUtilsMessageSeverityFlagBitsEXT::eError:
                     severityStr = "ERROR";
-                    colorCode = "\033[31m";
                     break;
             }
 
@@ -111,10 +107,7 @@ namespace Singularity
 
             const char* msgIdName = pCallbackData->pMessageIdName ? pCallbackData->pMessageIdName : "NoID";
 
-            auto& outStream = (severity >= vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning) ? std::cerr : std::cout;
-
-            outStream << std::format("{}[Vulkan {}][{}] ({}):\n  {}\033[0m\n",
-                colorCode,
+            std::string message = std::format("[Vulkan {}][{}] ({}):\n  {}",
                 severityStr,
                 typeStr,
                 msgIdName,
@@ -122,17 +115,24 @@ namespace Singularity
 
             if (pCallbackData->objectCount > 0 && pCallbackData->pObjects != nullptr)
             {
-                outStream << "  Objects involved:\n";
+                message += "\n  Objects involved:";
                 for (uint32_t i = 0; i < pCallbackData->objectCount; ++i)
                 {
                     const auto& obj = pCallbackData->pObjects[i];
                     const char* objName = obj.pObjectName ? obj.pObjectName : "Unnamed";
-                    outStream << std::format("    - [{}] Handle: 0x{:x}, Name: {}\n",
+                    message += std::format("\n    - [{}] Handle: 0x{:x}, Name: {}",
                         vk::to_string(obj.objectType),
                         obj.objectHandle,
                         objName);
                 }
             }
+
+            if (severity >= vk::DebugUtilsMessageSeverityFlagBitsEXT::eError)
+                Utils::Logger::LogError("Vulkan", message, Utils::LoggerErrorType::NonCritical);
+            else if (severity >= vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning)
+                Utils::Logger::LogWarning("Vulkan", message);
+            else
+                Utils::Logger::LogInfo("Vulkan", message);
 
             return vk::False;
         }

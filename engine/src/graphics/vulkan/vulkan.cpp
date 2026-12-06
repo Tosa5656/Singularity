@@ -1,13 +1,14 @@
 #include "singularity/graphics/vulkan/vulkan.h"
 #include "singularity/graphics/window.h"
 #include "singularity/utils/resources.h"
+#include "singularity/utils/logger.h"
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
 
 namespace Singularity
 {
@@ -336,9 +337,8 @@ namespace Singularity
                 static bool warnedMissingVariant = false;
                 if (!warnedMissingVariant)
                 {
-                    std::cerr << "Warning: shader variant " << reference.variantHash
-                              << " is missing from the Vulkan shader pack; "
-                              << "using the default pipeline" << std::endl;
+                    Utils::Logger::LogWarning("Vulkan", "Shader variant " + std::to_string(reference.variantHash) +
+                        " is missing from the Vulkan shader pack; using the default pipeline");
                     warnedMissingVariant = true;
                 }
                 return nullptr;
@@ -375,7 +375,8 @@ namespace Singularity
             }
             catch (const std::exception& exception)
             {
-                std::cerr << "Warning: failed to create Vulkan pipeline for shader variant " << reference.variantHash << ": " << exception.what() << std::endl;
+                Utils::Logger::LogWarning("Vulkan", "Failed to create Vulkan pipeline for shader variant " +
+                    std::to_string(reference.variantHash) + ": " + exception.what());
                 return nullptr;
             }
         }
@@ -388,8 +389,8 @@ namespace Singularity
                 static bool warned = false;
                 if (!warned)
                 {
-                    std::cerr << "Warning: scene uses more than " << kMaxSceneMaterials
-                              << " materials; extra materials use the default texture" << std::endl;
+                    Utils::Logger::LogWarning("Vulkan", "Scene uses more than " + std::to_string(kMaxSceneMaterials) +
+                        " materials; extra materials use the default texture");
                     warned = true;
                 }
                 return GetFallbackSceneMaterial();
@@ -480,7 +481,7 @@ namespace Singularity
 
                 if (!entry.warned)
                 {
-                    std::cerr << "Warning: failed to load texture '" << path << "'" << std::endl;
+                    Utils::Logger::LogWarning("Vulkan", "Failed to load texture '" + path + "'");
                     entry.warned = true;
                 }
             }
@@ -488,8 +489,7 @@ namespace Singularity
             {
                 if (!entry.warned)
                 {
-                    std::cerr << "Warning: failed to load texture '" << path
-                              << "': " << exception.what() << std::endl;
+                    Utils::Logger::LogWarning("Vulkan", "Failed to load texture '" + path + "': " + exception.what());
                     entry.warned = true;
                 }
             }

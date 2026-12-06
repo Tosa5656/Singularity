@@ -3,13 +3,14 @@
 #include <volk.h>
 
 #include "singularity/graphics/vulkan/buffer.h"
+#include "singularity/utils/logger.h"
 
 #include <vk_mem_alloc.h>
 
 #include <cstring>
-#include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace Singularity
@@ -50,7 +51,7 @@ namespace Singularity
                 ThrowVmaError("Creating Vulkan memory allocator", result);
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan memory allocator" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan memory allocator");
 #endif
         }
 
@@ -156,7 +157,7 @@ namespace Singularity
             }
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan buffer of " << m_size << " bytes" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan buffer of " + std::to_string(m_size) + " bytes");
 #endif
         }
 
@@ -273,7 +274,7 @@ namespace Singularity
             vmaDestroyBuffer(m_allocator, stagingBuffer, stagingAllocation);
 
 #ifndef NDEBUG
-            std::cout << "Uploaded " << m_size << " bytes through a Vulkan staging buffer" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Uploaded " + std::to_string(m_size) + " bytes through a Vulkan staging buffer");
 #endif
         }
 

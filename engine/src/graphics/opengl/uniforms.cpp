@@ -1,7 +1,8 @@
 #include "singularity/graphics/opengl/uniforms.h"
+#include "singularity/utils/logger.h"
 
-#include <iostream>
 #include <stdexcept>
+#include <string>
 
 namespace Singularity
 {
@@ -19,8 +20,8 @@ namespace Singularity
               m_blockName(createInfo.blockName)
         {
 #ifndef NDEBUG
-            std::cout << "Created OpenGL uniform buffer of " << createInfo.size
-                      << " bytes at binding " << createInfo.binding << std::endl;
+            Utils::Logger::LogInfo("OpenGL", "Created OpenGL uniform buffer of " + std::to_string(createInfo.size) +
+                " bytes at binding " + std::to_string(createInfo.binding));
 #endif
         }
 

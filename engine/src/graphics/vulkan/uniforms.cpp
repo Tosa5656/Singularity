@@ -1,12 +1,13 @@
 #include "singularity/graphics/vulkan/uniforms.h"
 #include "singularity/graphics/vulkan/texture.h"
+#include "singularity/utils/logger.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
-#include <iostream>
 #include <map>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace Singularity
@@ -35,9 +36,8 @@ namespace Singularity
                 m_buffers.emplace_back(bufferCreateInfo);
 
 #ifndef NDEBUG
-            std::cout << "Created " << createInfo.frameCount
-                      << " Vulkan uniform buffer(s) of " << createInfo.size
-                      << " bytes each" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created " + std::to_string(createInfo.frameCount) +
+                " Vulkan uniform buffer(s) of " + std::to_string(createInfo.size) + " bytes each");
 #endif
         }
 
@@ -143,8 +143,8 @@ namespace Singularity
             m_descriptorSetLayout = vk::raii::DescriptorSetLayout(*device->GetDevice(), layoutInfo);
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan descriptor set layout with "
-                      << m_bindings.size() << " binding(s)" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan descriptor set layout with " +
+                std::to_string(m_bindings.size()) + " binding(s)");
 #endif
         }
 
@@ -217,8 +217,7 @@ namespace Singularity
             m_descriptorSets = std::move(descriptorSets);
 
 #ifndef NDEBUG
-            std::cout << "Created " << frameCount
-                      << " Vulkan descriptor set(s)" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created " + std::to_string(frameCount) + " Vulkan descriptor set(s)");
 #endif
         }
 

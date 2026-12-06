@@ -1,8 +1,8 @@
 #include "singularity/graphics/scene_render.h"
+#include "singularity/utils/logger.h"
 
 #include <algorithm>
 #include <cmath>
-#include <iostream>
 #include <memory>
 
 #include <singularity/graphics/render.h>
@@ -87,8 +87,8 @@ namespace Singularity
             static bool warned = false;
             if (!warned)
             {
-                std::cerr << "Warning: scene contains more than " << kMaxLights
-                          << " lights; extra lights are ignored" << std::endl;
+                Utils::Logger::LogWarning("Scene", "Scene contains more than " + std::to_string(kMaxLights) +
+                    " lights; extra lights are ignored");
                 warned = true;
             }
         }
@@ -98,7 +98,7 @@ namespace Singularity
             static bool warned = false;
             if (!warned)
             {
-                std::cerr << "Warning: scene has no active lights; using a default light" << std::endl;
+                Utils::Logger::LogWarning("Scene", "Scene has no active lights; using a default light");
                 warned = true;
             }
 

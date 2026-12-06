@@ -1,8 +1,9 @@
 #include "singularity/graphics/vulkan/command_buffer.h"
 #include "singularity/graphics/vulkan/uniforms.h"
+#include "singularity/utils/logger.h"
 
-#include <iostream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace Singularity
@@ -48,8 +49,7 @@ namespace Singularity
             m_commandBuffers = std::move(commandBuffers);
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan command pool and " << frameCount
-                      << " primary command buffer(s)" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan command pool and " + std::to_string(frameCount) + " primary command buffer(s)");
 #endif
         }
 

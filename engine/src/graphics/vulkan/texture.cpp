@@ -1,14 +1,15 @@
 #include "singularity/graphics/vulkan/texture.h"
 #include "singularity/utils/resources.h"
+#include "singularity/utils/logger.h"
 
 #include <volk.h>
 #include <vk_mem_alloc.h>
 
 #include <algorithm>
 #include <cstring>
-#include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -237,7 +238,7 @@ namespace Singularity
             m_sampler = vk::raii::Sampler(*device->GetDevice(), samplerInfo);
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan sampler" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan sampler");
 #endif
         }
 
@@ -421,9 +422,9 @@ namespace Singularity
             }
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan " << m_extent.width << "x" << m_extent.height
-                      << " texture with " << m_mipLevels << " mip level(s) and "
-                      << m_arrayLayers << " array layer(s)" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan " + std::to_string(m_extent.width) + "x" +
+                std::to_string(m_extent.height) + " texture with " + std::to_string(m_mipLevels) +
+                " mip level(s) and " + std::to_string(m_arrayLayers) + " array layer(s)");
 #endif
         }
 

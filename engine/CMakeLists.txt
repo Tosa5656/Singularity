@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SingularityLib VERSION 0.0.1 LANGUAGES C CXX)
+project(SingularityLib VERSION 0.2.1 LANGUAGES C CXX)
 
 option(SINGULARITY_ENABLE_OPENGL "Enable OpenGL backend" ON)
 option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
@@ -18,7 +18,8 @@ set(LIBRARY_SOURCES src/graphics/window.cpp
         src/components/mesh.cpp
         src/components/meshrenderer.cpp
         src/utils/input.cpp
-        src/utils/resources.cpp)
+        src/utils/resources.cpp
+        src/utils/logger.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/shaders.cpp
         src/graphics/opengl/buffer.cpp
@@ -45,6 +46,7 @@ set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vertices.cpp
 include(GenerateExportHeader)
 
 add_library(SingularityLib SHARED ${LIBRARY_SOURCES} src/stb_image.cpp)
+singularity_enable_warnings(SingularityLib)
 
 generate_export_header(SingularityLib
     EXPORT_MACRO_NAME SINGULARITY_EXPORT
@@ -118,6 +120,7 @@ if(SINGULARITY_ENABLE_VULKAN)
 
     FetchContent_Declare(
             vma
+            SYSTEM
             GIT_REPOSITORY https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
             GIT_TAG master
             GIT_SHALLOW TRUE

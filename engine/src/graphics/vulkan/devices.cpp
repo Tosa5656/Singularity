@@ -1,8 +1,8 @@
 #include "singularity/graphics/vulkan/devices.h"
+#include "singularity/utils/logger.h"
 
 #include <algorithm>
 #include <cassert>
-#include <iostream>
 #include <iterator>
 #include <limits>
 #include <stdexcept>
@@ -31,7 +31,7 @@ namespace Singularity
             m_device = m_pickFunction(devices, surface);
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan physical device for " << GetDeviceName() << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan physical device for " + GetDeviceName());
 #endif
         }
 
@@ -226,7 +226,7 @@ namespace Singularity
             m_presentQueueFamilyIndex = presentIndex;
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan local device and graphics queue for " << physicalDevice->GetDeviceName() << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan local device and graphics queue for " + physicalDevice->GetDeviceName());
 #endif
         }
     }

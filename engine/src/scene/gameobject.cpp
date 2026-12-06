@@ -1,5 +1,7 @@
 #include "singularity/scene/gameobject.h"
 
+#include <algorithm>
+
 #include "singularity/components/component.h"
 #include "singularity/components/transform.h"
 #include "singularity/scene/scene.h"
@@ -8,6 +10,17 @@ namespace Singularity
 {
     namespace Scene
     {
+        GameObject::CallbackScope::CallbackScope(GameObject* gameObject)
+            : m_scene(gameObject ? gameObject->m_scene : nullptr)
+        {
+            if (m_scene) ++m_scene->m_updateDepth;
+        }
+
+        GameObject::CallbackScope::~CallbackScope()
+        {
+            if (m_scene) --m_scene->m_updateDepth;
+        }
+
         GameObject::GameObject(const std::string& name)
             : m_name(name)
             , m_isActive(true)
@@ -28,6 +41,7 @@ namespace Singularity
 
         void GameObject::Awake()
         {
+            CallbackScope scope(this);
             if (m_awake || m_destroyed) return;
 
             m_awake = true;
@@ -37,9 +51,10 @@ namespace Singularity
 
         void GameObject::Start()
         {
+            CallbackScope scope(this);
             if (m_destroyed) return;
             if (!m_awake) Awake();
-            if (m_started) return;
+            if (m_started || m_destroyed) return;
 
             m_started = true;
             for (size_t index = 0; index < m_components.size(); ++index)
@@ -48,6 +63,7 @@ namespace Singularity
 
         void GameObject::Update(float deltaTime)
         {
+            CallbackScope scope(this);
             if (!m_isActive || m_destroyed) return;
 
             for (size_t index = 0; index < m_components.size(); ++index)
@@ -60,6 +76,7 @@ namespace Singularity
 
         void GameObject::FixedUpdate()
         {
+            CallbackScope scope(this);
             if (!m_isActive || m_destroyed) return;
 
             for (size_t index = 0; index < m_components.size(); ++index)
@@ -77,12 +94,14 @@ namespace Singularity
 
         void GameObject::SetActive(bool active)
         {
+            CallbackScope scope(this);
             if (m_isActive == active || m_destroyed) return;
 
             m_isActive = active;
 
-            for (auto& component : m_components)
-                component->RefreshActivation();
+            // Activation callbacks can add components and reallocate the vector.
+            for (size_t index = 0; index < m_components.size(); ++index)
+                m_components[index]->RefreshActivation();
         }
 
         void GameObject::SetScene(Scene* scene)
@@ -92,19 +111,39 @@ namespace Singularity
 
         void GameObject::Destroy()
         {
+            CallbackScope scope(this);
             if (m_destroyed) return;
 
             m_destroyed = true;
             m_isActive = false;
 
-            for (auto& component : m_components)
-                component->NotifyDestroy();
+            for (size_t i = 0; i < m_components.size(); ++i)
+            {
+                if (m_components[i] && !m_components[i]->IsDestroyed())
+                {
+                    m_components[i]->NotifyDestroy();
+                    NotifyComponentRemoved(m_components[i].get());
+                }
+            }
         }
 
         void GameObject::NotifyComponentRemoved(Components::Component* component)
         {
             if (m_scene)
                 m_scene->NotifyComponentRemoved(component);
+        }
+
+        void GameObject::CleanupDestroyedComponents()
+        {
+            // Move removed components out before invoking their destructors.
+            // Destructors may modify other objects/components in the scene.
+            std::vector<std::unique_ptr<Components::Component>> removed;
+            for (size_t index = 0; index < m_components.size(); ++index)
+            {
+                if (m_components[index] && m_components[index]->IsDestroyed())
+                    removed.push_back(std::move(m_components[index]));
+            }
+            std::erase_if(m_components, [](const auto& component) { return !component; });
         }
 
         Components::Transform* GameObject::GetTransform() const

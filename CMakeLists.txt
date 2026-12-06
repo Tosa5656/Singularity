@@ -6,6 +6,20 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(SINGULARITY_ENABLE_WARNINGS "Enable compiler warnings for project targets" ON)
+
+function(singularity_enable_warnings target)
+    if(NOT SINGULARITY_ENABLE_WARNINGS)
+        return()
+    endif()
+    if(MSVC OR CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/W4>")
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${target} PRIVATE
+            "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic>")
+    endif()
+endfunction()
+
 set(SINGULARITY_MAX_LIGHTS 8 CACHE STRING "Maximum number of dynamic lights")
 add_compile_definitions(SINGULARITY_MAX_LIGHTS=${SINGULARITY_MAX_LIGHTS})
 

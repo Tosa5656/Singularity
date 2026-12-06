@@ -14,6 +14,7 @@ namespace Singularity
         template<typename T, typename... Args>
         T* GameObject::AddComponent(Args&&... args)
         {
+            CallbackScope scope(this);
             static_assert(std::is_base_of_v<Components::Component, T>, "T must derive from Component");
 
             if (m_destroyed)
@@ -50,19 +51,18 @@ namespace Singularity
         template<typename T>
         bool GameObject::RemoveComponent()
         {
+            CallbackScope scope(this);
             static_assert(std::is_base_of_v<Components::Component, T>, "T must derive from Component");
 
             if constexpr (std::is_same_v<T, Components::Transform>)
                 return false;
 
-            for (auto it = m_components.begin(); it != m_components.end(); ++it)
+            for (size_t index = 0; index < m_components.size(); ++index)
             {
-                T* component = dynamic_cast<T*>(it->get());
-                if (!component) continue;
+                T* component = dynamic_cast<T*>(m_components[index].get());
+                if (!component || component->IsDestroyed()) continue;
 
-                NotifyComponentRemoved(it->get());
-                component->NotifyDestroy();
-                m_components.erase(it);
+                component->Destroy();
                 return true;
             }
             return false;
@@ -76,7 +76,7 @@ namespace Singularity
             for (const auto& component : m_components)
             {
                 T* found = dynamic_cast<T*>(component.get());
-                if (found)
+                if (found && !found->IsDestroyed())
                 {
                     return found;
                 }

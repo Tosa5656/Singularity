@@ -1,11 +1,12 @@
 #include "singularity/graphics/vulkan/depth_buffer.h"
+#include "singularity/utils/logger.h"
 
 #include <volk.h>
 #include <vk_mem_alloc.h>
 
-#include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace Singularity
@@ -200,8 +201,8 @@ namespace Singularity
             }
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan " << m_extent.width << "x" << m_extent.height
-                      << " depth buffer (" << vk::to_string(m_format) << ")" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan " + std::to_string(m_extent.width) + "x" +
+                std::to_string(m_extent.height) + " depth buffer (" + vk::to_string(m_format) + ")");
 #endif
         }
 

@@ -1,9 +1,10 @@
 #include "singularity/graphics/window.h"
 
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <atomic>
-#include <iostream>
 #include <stdexcept>
+#include <vector>
 
 namespace Singularity
 {
@@ -346,11 +347,12 @@ namespace Singularity
         return native;
     }
 
-    Application::Application(const ApplicationProperties& properties)
+    Application::Application(const ApplicationProperties& properties, const Utils::LoggerSetupInfo& loggerSetupInfo)
         : m_appProperties(properties),
           m_sdlLifetime(std::make_unique<SdlVideoLifetime>())
     {
         m_isRunning = true;
+        Utils::Logger::Setup(loggerSetupInfo);
     }
 
     Application::~Application()
@@ -406,9 +408,10 @@ namespace Singularity
 
     void Application::PollEvents()
     {
+        std::vector<Window*> windowsToClose;
         SDL_Event event;
-        while (SDL_PollEvent(&event))
-        {
+
+        while (SDL_PollEvent(&event)) {
             if (event.type == SDL_EVENT_QUIT)
             {
                 for (auto& [id, window] : s_windows)
@@ -426,11 +429,16 @@ namespace Singularity
             if (it == s_windows.end())
                 continue;
 
-            it->second->HandleEvent(&event);
+            auto* window = it->second;
+            window->HandleEvent(&event);
 
-            if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
-                DestroyWindow(it->second);
+            if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
+                std::find(windowsToClose.begin(), windowsToClose.end(), window) == windowsToClose.end())
+                    windowsToClose.push_back(window);
         }
+
+        for (auto* window : windowsToClose)
+            DestroyWindow(window);
 
         for (auto& entry : s_windows)
             entry.second->UpdateInput();

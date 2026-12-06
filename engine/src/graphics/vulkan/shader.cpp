@@ -1,8 +1,9 @@
 #include "singularity/graphics/vulkan/shader.h"
+#include "singularity/utils/logger.h"
 
 #include <fstream>
-#include <iostream>
 #include <stdexcept>
+#include <string>
 
 namespace Singularity
 {
@@ -19,7 +20,7 @@ namespace Singularity
             Create(device, code.data(), code.size() * sizeof(uint32_t));
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan shader module from " << filePath << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan shader module from " + filePath);
 #endif
         }
 
@@ -33,7 +34,7 @@ namespace Singularity
             Create(device, code, wordCount * sizeof(uint32_t));
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan shader module from shader pack" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan shader module from shader pack");
 #endif
         }
 

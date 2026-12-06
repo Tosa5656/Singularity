@@ -1,7 +1,8 @@
 #include "singularity/graphics/vulkan/sync.h"
+#include "singularity/utils/logger.h"
 
-#include <iostream>
 #include <stdexcept>
+#include <string>
 
 namespace Singularity
 {
@@ -28,8 +29,8 @@ namespace Singularity
             ResizeImages(imageCount);
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan frame synchronization objects for "
-                      << MaxFramesInFlight << " frames in flight" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan frame synchronization objects for " +
+                std::to_string(MaxFramesInFlight) + " frames in flight");
 #endif
         }
 

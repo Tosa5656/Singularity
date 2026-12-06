@@ -38,6 +38,7 @@ namespace Singularity
             T* AddComponent(Args&&... args);
 
             template<typename T>
+            // Destruction callbacks run now; storage release is deferred to the Scene.
             bool RemoveComponent();
 
             void SetName(const std::string& name);
@@ -52,12 +53,26 @@ namespace Singularity
             Scene* GetScene() const;
 
             const std::string& GetName() const;
-        private:
-            friend class Scene;
 
-            void SetScene(Scene* scene);
+            // Marks this object and its components; Scene reclaims it after updating.
             void Destroy();
             void NotifyComponentRemoved(Components::Component* component);
+        private:
+            friend class Scene;
+            friend class Components::Component;
+
+            class SINGULARITY_EXPORT CallbackScope
+            {
+            public:
+                explicit CallbackScope(GameObject* gameObject);
+                ~CallbackScope();
+            private:
+                Scene* m_scene;
+            };
+
+            void CleanupDestroyedComponents();
+
+            void SetScene(Scene* scene);
 
             std::string m_name;
             bool m_isActive = true;

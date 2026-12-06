@@ -17,6 +17,7 @@
 #include <singularitylib_export.h>
 
 #include "SDL3/SDL_events.h"
+#include "singularity/utils/logger.h"
 
 namespace Singularity
 {
@@ -126,7 +127,7 @@ namespace Singularity
     class SINGULARITY_EXPORT Application
     {
     public:
-        explicit Application(const ApplicationProperties& properties = ApplicationProperties());
+        explicit Application(const ApplicationProperties& properties = ApplicationProperties(), const Utils::LoggerSetupInfo& loggerSetupInfo = Utils::LoggerSetupInfo());
         ~Application();
 
         Application(const Application&) = delete;

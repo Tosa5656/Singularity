@@ -1,10 +1,11 @@
 #include "singularity/graphics/vulkan/swapchain.h"
 #include "singularity/graphics/window.h"
+#include "singularity/utils/logger.h"
 
 #include <algorithm>
-#include <iostream>
 #include <limits>
 #include <stdexcept>
+#include <string>
 
 namespace Singularity
 {
@@ -97,7 +98,7 @@ namespace Singularity
             }
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan swap chain with " << m_images.size() << " images" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan swap chain with " + std::to_string(m_images.size()) + " images");
 #endif
         }
 
@@ -108,14 +109,14 @@ namespace Singularity
             m_swapChain = nullptr;
 
 #ifndef NDEBUG
-            std::cout << "Vulkan swap chain removed" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Vulkan swap chain removed");
 #endif
         }
 
         bool SwapChain::Recreate()
         {
 #ifndef NDEBUG
-            std::cout << "Recreating Vulkan swap chain..." << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Recreating Vulkan swap chain...");
 #endif
 
             if (!m_window || !m_device || !m_device->GetDevice() ||
@@ -135,7 +136,7 @@ namespace Singularity
             Create(m_window, m_physicalDevice, *m_device, *m_surface);
 
 #ifndef NDEBUG
-            std::cout << "Vulkan swap chain recreated" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Vulkan swap chain recreated");
 #endif
             return true;
         }

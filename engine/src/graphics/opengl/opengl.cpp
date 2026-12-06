@@ -2,9 +2,9 @@
 #include "singularity/graphics/window.h"
 #include "singularity/graphics/vertices.h"
 #include "singularity/utils/resources.h"
+#include "singularity/utils/logger.h"
 #include <SDL3/SDL.h>
 #include <cstdint>
-#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -62,16 +62,16 @@ namespace Singularity
                 throw std::runtime_error("Failed to initialize GLAD!");
             }
 
-            std::cout << "Loaded OpenGL v" << GLAD_VERSION_MAJOR(version) << "." << GLAD_VERSION_MINOR(version) << std::endl;
+            Utils::Logger::LogInfo("OpenGL", "Loaded OpenGL v" + std::to_string(GLAD_VERSION_MAJOR(version)) + "." + std::to_string(GLAD_VERSION_MINOR(version)));
             SDL_GL_SetSwapInterval(1);
 
             int srgbCapable = 0;
             if (SDL_GL_GetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, &srgbCapable) && !srgbCapable)
-                std::cout << "Warning: OpenGL default framebuffer is not sRGB-capable" << std::endl;
+                Utils::Logger::LogWarning("OpenGL", "OpenGL default framebuffer is not sRGB-capable");
 
             int depthBits = 0;
             if (SDL_GL_GetAttribute(SDL_GL_DEPTH_SIZE, &depthBits))
-                std::cout << "Created OpenGL depth buffer with " << depthBits << " bit(s)" << std::endl;
+                Utils::Logger::LogInfo("OpenGL", "Created OpenGL depth buffer with " + std::to_string(depthBits) + " bit(s)");
 
             glEnable(GL_FRAMEBUFFER_SRGB);
             glEnable(GL_DEPTH_TEST);
@@ -250,7 +250,7 @@ namespace Singularity
             {
                 if (key == 0)
                 {
-                    std::cerr << "Warning: default OpenGL shaders are missing from the shader pack" << std::endl;
+                    Utils::Logger::LogWarning("OpenGL", "Default OpenGL shaders are missing from the shader pack");
                     return nullptr;
                 }
 
@@ -268,7 +268,7 @@ namespace Singularity
                     Utils::ShaderAPI::OpenGL, Utils::ShaderStage::Fragment, 0);
                 if (!vertexShader || !fragmentShader)
                 {
-                    std::cerr << "Warning: default OpenGL shaders are missing from the shader pack" << std::endl;
+                    Utils::Logger::LogWarning("OpenGL", "Default OpenGL shaders are missing from the shader pack");
                     return nullptr;
                 }
             }
@@ -289,8 +289,8 @@ namespace Singularity
             }
             catch (const std::exception& exception)
             {
-                std::cerr << "Warning: failed to create OpenGL shader variant "
-                          << variant << ": " << exception.what() << std::endl;
+                Utils::Logger::LogWarning("OpenGL", "Failed to create OpenGL shader variant " +
+                    std::to_string(variant) + ": " + exception.what());
                 return nullptr;
             }
         }
@@ -342,7 +342,7 @@ namespace Singularity
 
                     if (!entry.warned)
                     {
-                        std::cerr << "Warning: failed to load texture '" << path << "'" << std::endl;
+                        Utils::Logger::LogWarning("OpenGL", "Failed to load texture '" + path + "'");
                         entry.warned = true;
                     }
                 }
@@ -350,8 +350,7 @@ namespace Singularity
                 {
                     if (!entry.warned)
                     {
-                        std::cerr << "Warning: failed to load texture '" << path
-                                  << "': " << exception.what() << std::endl;
+                        Utils::Logger::LogWarning("OpenGL", "Failed to load texture '" + path + "': " + exception.what());
                         entry.warned = true;
                     }
                 }

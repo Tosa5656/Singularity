@@ -16,6 +16,10 @@ namespace Singularity
         public:
             virtual ~Component() = default;
 
+            // Stops the component immediately; its Scene reclaims storage after
+            // Update/FixedUpdate. The required Transform cannot be removed alone.
+            void Destroy();
+
             virtual void Awake() {}
             virtual void Start() {}
             virtual void Update(float) {}
@@ -28,6 +32,8 @@ namespace Singularity
             bool IsEnabled() const;
 
             bool IsActive() const;
+
+            bool IsDestroyed() const;
 
             void SetGameObject(Scene::GameObject* gameObject);
             Scene::GameObject* GetGameObject() const;

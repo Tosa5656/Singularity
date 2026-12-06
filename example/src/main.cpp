@@ -1,7 +1,8 @@
 #include <singularity/singularity.h>
+#include <singularity/utils/logger.h>
 
 #include <chrono>
-#include <iostream>
+#include <exception>
 #include <vector>
 
 using namespace Singularity;
@@ -9,7 +10,7 @@ using namespace Singularity::Scene;
 using namespace Singularity::Components;
 using namespace Singularity::Input;
 
-int main()
+static int RunApplication()
 {
     ApplicationProperties applicationProperties;
     applicationProperties.title = "Example Game";
@@ -64,14 +65,14 @@ int main()
     Mesh* cubeMesh = meshLibrary->AddComponent<Mesh>();
     if (!cubeMesh->LoadModel("assets/cube.obj"))
     {
-        std::cerr << "Failed to load assets/cube.obj" << std::endl;
+        Utils::Logger::LogError("Example", "Failed to load assets/cube.obj", Utils::LoggerErrorType::NonCritical);
         return 1;
     }
 
     Mesh* planeMesh = meshLibrary->AddComponent<Mesh>();
     if (!planeMesh->LoadModel("assets/plane.obj"))
     {
-        std::cerr << "Failed to load assets/plane.obj" << std::endl;
+        Utils::Logger::LogError("Example", "Failed to load assets/plane.obj", Utils::LoggerErrorType::NonCritical);
         return 1;
     }
 
@@ -131,7 +132,7 @@ int main()
         const bool wPressed = window->GetInputManager()->IsPressed(KeyCode::W) || window2->GetInputManager()->IsPressed(KeyCode::W);
 
         if (wPressed)
-            std::cout << "W" << std::endl;
+            Utils::Logger::LogInfo("Example", "W");
 
         const auto currentTime = std::chrono::steady_clock::now();
         const float deltaTime = std::chrono::duration<float>(currentTime - previousTime).count();
@@ -155,4 +156,17 @@ int main()
     application.Destroy();
 
     return 0;
+}
+
+int main()
+{
+    try
+    {
+        return RunApplication();
+    }
+    catch (const std::exception& exception)
+    {
+        Utils::Logger::LogError("Example", exception.what(), Utils::LoggerErrorType::Critical);
+        return 1;
+    }
 }

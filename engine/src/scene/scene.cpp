@@ -12,6 +12,15 @@ namespace Singularity
     {
         namespace
         {
+            class UpdateScope
+            {
+            public:
+                explicit UpdateScope(uint32_t& depth) : m_depth(depth) { ++m_depth; }
+                ~UpdateScope() { --m_depth; }
+            private:
+                uint32_t& m_depth;
+            };
+
             std::unordered_set<const Scene*>& AliveScenes()
             {
                 static std::unordered_set<const Scene*> scenes;
@@ -44,6 +53,7 @@ namespace Singularity
 
         GameObject* Scene::CreateGameObject(const std::string& name)
         {
+            UpdateScope scope(m_updateDepth);
             auto gameObject = std::make_unique<GameObject>(name);
             GameObject* raw = gameObject.get();
             raw->SetScene(this);
@@ -59,6 +69,7 @@ namespace Singularity
 
         bool Scene::RemoveGameObject(GameObject* gameObject)
         {
+            UpdateScope scope(m_updateDepth);
             for (auto it = m_gameObjects.begin(); it != m_gameObjects.end(); ++it)
             {
                 if (it->get() != gameObject) continue;
@@ -67,7 +78,6 @@ namespace Singularity
                     m_activeCamera = nullptr;
 
                 gameObject->Destroy();
-                m_gameObjects.erase(it);
                 return true;
             }
 
@@ -76,6 +86,7 @@ namespace Singularity
 
         void Scene::Awake()
         {
+            UpdateScope scope(m_updateDepth);
             if (m_awake) return;
 
             m_awake = true;
@@ -88,6 +99,7 @@ namespace Singularity
 
         void Scene::Start()
         {
+            UpdateScope scope(m_updateDepth);
             if (m_started) return;
             if (!m_awake) Awake();
 
@@ -101,26 +113,55 @@ namespace Singularity
 
         void Scene::Update(float deltaTime)
         {
-            EnsureInitialized();
-
-            for (size_t index = 0; index < m_gameObjects.size(); ++index)
             {
-                GameObject* gameObject = m_gameObjects[index].get();
-                if (gameObject && gameObject->IsActive())
-                    gameObject->Update(deltaTime);
+                UpdateScope scope(m_updateDepth);
+                EnsureInitialized();
+
+                for (size_t index = 0; index < m_gameObjects.size(); ++index)
+                {
+                    GameObject* gameObject = m_gameObjects[index].get();
+                    if (gameObject && gameObject->IsActive())
+                        gameObject->Update(deltaTime);
+                }
             }
+            if (m_updateDepth == 0)
+                CleanupDestroyedObjects();
         }
 
         void Scene::FixedUpdate()
         {
-            EnsureInitialized();
+            {
+                UpdateScope scope(m_updateDepth);
+                EnsureInitialized();
 
+                for (size_t index = 0; index < m_gameObjects.size(); ++index)
+                {
+                    GameObject* gameObject = m_gameObjects[index].get();
+                    if (gameObject && gameObject->IsActive())
+                        gameObject->FixedUpdate();
+                }
+            }
+            if (m_updateDepth == 0)
+                CleanupDestroyedObjects();
+        }
+
+        void Scene::CleanupDestroyedObjects()
+        {
+            UpdateScope scope(m_updateDepth);
             for (size_t index = 0; index < m_gameObjects.size(); ++index)
             {
-                GameObject* gameObject = m_gameObjects[index].get();
-                if (gameObject && gameObject->IsActive())
-                    gameObject->FixedUpdate();
+                if (!m_gameObjects[index]->IsDestroyed())
+                    m_gameObjects[index]->CleanupDestroyedComponents();
             }
+
+            // Compact first, then release storage outside vector iteration.
+            std::vector<std::unique_ptr<GameObject>> removed;
+            for (size_t index = 0; index < m_gameObjects.size(); ++index)
+            {
+                if (m_gameObjects[index]->IsDestroyed())
+                    removed.push_back(std::move(m_gameObjects[index]));
+            }
+            std::erase_if(m_gameObjects, [](const auto& object) { return !object; });
         }
 
         void Scene::EnsureInitialized()
@@ -150,7 +191,7 @@ namespace Singularity
             }
 
             Components::Component* component = camera;
-            if (!component->GetGameObject() || component->GetGameObject()->GetScene() != this)
+            if (component->IsDestroyed() || !component->GetGameObject() || component->GetGameObject()->GetScene() != this)
                 return;
 
             m_activeCamera = camera;
@@ -162,7 +203,7 @@ namespace Singularity
                 return nullptr;
 
             Components::Component* component = m_activeCamera;
-            if (!component->GetGameObject() || component->GetGameObject()->GetScene() != this)
+            if (component->IsDestroyed() || !component->GetGameObject() || component->GetGameObject()->GetScene() != this)
                 return nullptr;
 
             return m_activeCamera;
@@ -177,14 +218,14 @@ namespace Singularity
         GameObject* Scene::GetGameObject(uint32_t index) const
         {
             if (index >= m_gameObjects.size()) return nullptr;
-            return m_gameObjects[index].get();
+            return m_gameObjects[index]->IsDestroyed() ? nullptr : m_gameObjects[index].get();
         }
 
         GameObject* Scene::GetGameObject(const std::string& name) const
         {
             for (const auto& gameObject : m_gameObjects)
             {
-                if (gameObject->GetName() == name)
+                if (!gameObject->IsDestroyed() && gameObject->GetName() == name)
                 {
                     return gameObject.get();
                 }

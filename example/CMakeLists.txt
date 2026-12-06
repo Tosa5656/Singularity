@@ -5,6 +5,7 @@ project(ExampleGame VERSION 0.0.1 LANGUAGES C CXX)
 set(GAME_SOURCES src/main.cpp)
 
 add_executable(ExampleGame ${GAME_SOURCES})
+singularity_enable_warnings(ExampleGame)
 
 target_link_libraries(ExampleGame PUBLIC SingularityLib)
 
@@ -113,6 +114,7 @@ endfunction()
 set(SHADER_PACK_BUILDER_TARGET ShaderPackBuilder)
 
 add_executable(${SHADER_PACK_BUILDER_TARGET} tools/shader_pack_builder.cpp)
+singularity_enable_warnings(${SHADER_PACK_BUILDER_TARGET})
 target_link_libraries(${SHADER_PACK_BUILDER_TARGET} PRIVATE SingularityLib)
 
 function(create_shader_pack)

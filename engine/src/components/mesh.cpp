@@ -1,4 +1,5 @@
 #include "singularity/components/mesh.h"
+#include "singularity/utils/logger.h"
 
 #include <atomic>
 #include <exception>
@@ -43,8 +44,10 @@ namespace Singularity
                 ++m_revision;
                 return true;
             }
-            catch (const std::exception&)
+            catch (const std::exception& exception)
             {
+                Utils::Logger::LogError("Mesh", "Failed to load model '" + path + "': " + exception.what(),
+                    Utils::LoggerErrorType::NonCritical);
                 return false;
             }
         }

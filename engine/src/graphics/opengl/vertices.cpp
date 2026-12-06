@@ -1,8 +1,9 @@
 #include "singularity/graphics/vertices.h"
+#include "singularity/utils/logger.h"
 
 #include <cstddef>
-#include <iostream>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -62,7 +63,7 @@ namespace Singularity
             Unbind(GetTarget());
 
 #ifndef NDEBUG
-            std::cout << "Created OpenGL vertex buffer with " << m_vertexCount << " vertices" << std::endl;
+            Utils::Logger::LogInfo("OpenGL", "Created OpenGL vertex buffer with " + std::to_string(m_vertexCount) + " vertices");
 #endif
         }
 

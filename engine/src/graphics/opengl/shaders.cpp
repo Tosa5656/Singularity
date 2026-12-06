@@ -1,6 +1,8 @@
 #include "singularity/graphics/opengl/shaders.h"
+#include "singularity/utils/logger.h"
 
 #include <stdexcept>
+#include <string>
 
 namespace Singularity
 {
@@ -31,8 +33,8 @@ namespace Singularity
                 if (!success)
                 {
                     glGetShaderInfoLog(shader, 512, nullptr, infoLog);
-                    std::cout << "ERROR::SHADER::" << GetShaderStageName(type)
-                              << "::COMPILATION_FAILED\n" << infoLog << std::endl;
+                    Utils::Logger::LogError("OpenGL", std::string("Shader ") + GetShaderStageName(type) +
+                        " compilation failed:\n" + infoLog, Utils::LoggerErrorType::NonCritical);
                 }
 
                 return shader;
@@ -51,7 +53,8 @@ namespace Singularity
                 if (!success)
                 {
                     glGetProgramInfoLog(program, 512, nullptr, infoLog);
-                    std::cout << "ERROR::SHADER::PROGRAM::LINKING_FAILED\n" << infoLog << std::endl;
+                    Utils::Logger::LogError("OpenGL", std::string("Shader program linking failed:\n") + infoLog,
+                        Utils::LoggerErrorType::NonCritical);
                 }
 
                 glDeleteShader(vertexShader);
@@ -182,7 +185,8 @@ namespace Singularity
 
             if (!shaderFile.is_open())
             {
-                std::cerr << "Failed to open " << filePath << std::endl;
+                Utils::Logger::LogError("OpenGL", "Failed to open shader source: " + filePath,
+                    Utils::LoggerErrorType::NonCritical);
                 return "";
             }
 

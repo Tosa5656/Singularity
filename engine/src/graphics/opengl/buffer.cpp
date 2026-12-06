@@ -1,7 +1,8 @@
 #include "singularity/graphics/opengl/buffer.h"
+#include "singularity/utils/logger.h"
 
-#include <iostream>
 #include <stdexcept>
+#include <string>
 
 namespace Singularity
 {
@@ -25,7 +26,7 @@ namespace Singularity
             Unbind(m_target);
 
 #ifndef NDEBUG
-            std::cout << "Created OpenGL buffer of " << m_size << " bytes" << std::endl;
+            Utils::Logger::LogInfo("OpenGL", "Created OpenGL buffer of " + std::to_string(m_size) + " bytes");
 #endif
         }
 

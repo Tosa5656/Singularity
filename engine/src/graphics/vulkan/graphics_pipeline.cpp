@@ -1,6 +1,6 @@
 #include "singularity/graphics/vulkan/graphics_pipeline.h"
+#include "singularity/utils/logger.h"
 
-#include <iostream>
 #include <stdexcept>
 #include <vector>
 
@@ -139,7 +139,7 @@ namespace Singularity
                 pipelineInfo);
 
 #ifndef NDEBUG
-            std::cout << "Created Vulkan graphics pipeline" << std::endl;
+            Utils::Logger::LogInfo("Vulkan", "Created Vulkan graphics pipeline");
 #endif
         }
     }
