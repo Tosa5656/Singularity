@@ -99,7 +99,6 @@ namespace Singularity
 
             m_isActive = active;
 
-            // Activation callbacks can add components and reallocate the vector.
             for (size_t index = 0; index < m_components.size(); ++index)
                 m_components[index]->RefreshActivation();
         }
@@ -135,8 +134,6 @@ namespace Singularity
 
         void GameObject::CleanupDestroyedComponents()
         {
-            // Move removed components out before invoking their destructors.
-            // Destructors may modify other objects/components in the scene.
             std::vector<std::unique_ptr<Components::Component>> removed;
             for (size_t index = 0; index < m_components.size(); ++index)
             {

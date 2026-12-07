@@ -66,7 +66,7 @@ namespace Singularity
         void HandleEvent(SDL_Event* event);
         void UpdateInput();
         void Update();
-        
+
         uint32_t GetWidth() const;
         uint32_t GetHeight() const;
         void GetPixelSize(uint32_t& outWidth, uint32_t& outHeight) const;

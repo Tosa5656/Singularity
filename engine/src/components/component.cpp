@@ -11,7 +11,7 @@ namespace Singularity
         {
             Scene::GameObject::CallbackScope scope(m_gameObject);
             if (m_destroyed) return;
-            // A Transform lives as long as its owning GameObject.
+
             if (m_gameObject && m_gameObject->GetTransform() == this)
                 return;
             NotifyDestroy();

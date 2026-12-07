@@ -38,7 +38,6 @@ namespace Singularity
             T* AddComponent(Args&&... args);
 
             template<typename T>
-            // Destruction callbacks run now; storage release is deferred to the Scene.
             bool RemoveComponent();
 
             void SetName(const std::string& name);
@@ -54,7 +53,6 @@ namespace Singularity
 
             const std::string& GetName() const;
 
-            // Marks this object and its components; Scene reclaims it after updating.
             void Destroy();
             void NotifyComponentRemoved(Components::Component* component);
         private:

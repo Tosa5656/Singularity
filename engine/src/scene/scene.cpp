@@ -154,7 +154,6 @@ namespace Singularity
                     m_gameObjects[index]->CleanupDestroyedComponents();
             }
 
-            // Compact first, then release storage outside vector iteration.
             std::vector<std::unique_ptr<GameObject>> removed;
             for (size_t index = 0; index < m_gameObjects.size(); ++index)
             {

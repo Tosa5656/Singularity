@@ -16,8 +16,6 @@ namespace Singularity
         public:
             virtual ~Component() = default;
 
-            // Stops the component immediately; its Scene reclaims storage after
-            // Update/FixedUpdate. The required Transform cannot be removed alone.
             void Destroy();
 
             virtual void Awake() {}

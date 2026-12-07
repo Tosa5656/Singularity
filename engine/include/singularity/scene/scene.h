@@ -29,7 +29,7 @@ namespace Singularity
             ~Scene();
 
             GameObject* CreateGameObject(const std::string& name = "GameObject");
-            // Marks the object immediately; storage is reclaimed after Update/FixedUpdate.
+
             bool RemoveGameObject(GameObject* gameObject);
 
             void Awake();
@@ -46,7 +46,7 @@ namespace Singularity
             GameObject* GetGameObject(uint32_t index) const;
             GameObject* GetGameObject(const std::string& name) const;
             const std::vector<std::unique_ptr<GameObject>>& GetGameObjects() const;
-            // Includes pending removals until the next Update/FixedUpdate completes.
+
             uint32_t GetGameObjectCount() const;
 
             static bool IsAlive(const Scene* scene);
