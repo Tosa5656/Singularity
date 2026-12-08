@@ -25,6 +25,7 @@ namespace Singularity
 
         GameObject::GameObject(const std::string& name)
             : m_name(name)
+            , m_id(GenerateObjectId())
             , m_isActive(true)
             , m_awake(false)
             , m_started(false)
@@ -158,6 +159,12 @@ namespace Singularity
             m_scene = scene;
         }
 
+        void GameObject::SetId(ObjectId id)
+        {
+            if (id != kInvalidObjectId)
+                m_id = id;
+        }
+
         void GameObject::Destroy()
         {
             CallbackScope scope(this);
@@ -211,6 +218,11 @@ namespace Singularity
         Scene* GameObject::GetScene() const
         {
             return m_scene;
+        }
+
+        ObjectId GameObject::GetId() const
+        {
+            return m_id;
         }
 
         const std::string& GameObject::GetName() const

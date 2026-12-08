@@ -5,6 +5,7 @@
 
 #include "singularity/components/camera.h"
 #include "singularity/components/component.h"
+#include "singularity/utils/logger.h"
 
 namespace Singularity
 {
@@ -57,6 +58,44 @@ namespace Singularity
             auto gameObject = std::make_unique<GameObject>(name);
             GameObject* raw = gameObject.get();
             raw->SetScene(this);
+            m_objectIndex.emplace(raw->GetId(), raw);
+            m_gameObjects.push_back(std::move(gameObject));
+
+            if (m_awake)
+                raw->Awake();
+            if (m_started)
+                raw->Start();
+
+            return raw;
+        }
+
+        GameObject* Scene::CreateGameObject(ObjectId id, const std::string& name)
+        {
+            if (id == kInvalidObjectId)
+                return CreateGameObject(name);
+
+            auto existing = m_objectIndex.find(id);
+            if (existing != m_objectIndex.end())
+            {
+                if (existing->second && !existing->second->IsDestroyed())
+                {
+                    Utils::Logger::LogError("Scene",
+                        "Duplicate GameObject id " + std::to_string(id) + " while creating '" + name + "'",
+                        Utils::LoggerErrorType::NonCritical);
+                    return CreateGameObject(name);
+                }
+
+                m_objectIndex.erase(existing);
+            }
+
+            ReserveObjectId(id);
+
+            UpdateScope scope(m_updateDepth);
+            auto gameObject = std::make_unique<GameObject>(name);
+            GameObject* raw = gameObject.get();
+            raw->SetId(id);
+            raw->SetScene(this);
+            m_objectIndex.emplace(id, raw);
             m_gameObjects.push_back(std::move(gameObject));
 
             if (m_awake)
@@ -158,7 +197,10 @@ namespace Singularity
             for (size_t index = 0; index < m_gameObjects.size(); ++index)
             {
                 if (m_gameObjects[index]->IsDestroyed())
+                {
+                    m_objectIndex.erase(m_gameObjects[index]->GetId());
                     removed.push_back(std::move(m_gameObjects[index]));
+                }
             }
             std::erase_if(m_gameObjects, [](const auto& object) { return !object; });
         }
@@ -241,6 +283,18 @@ namespace Singularity
             }
 
             return nullptr;
+        }
+
+        GameObject* Scene::GetGameObjectById(ObjectId id) const
+        {
+            if (id == kInvalidObjectId)
+                return nullptr;
+
+            auto it = m_objectIndex.find(id);
+            if (it == m_objectIndex.end() || !it->second || it->second->IsDestroyed())
+                return nullptr;
+
+            return it->second;
         }
 
         const std::vector<std::unique_ptr<GameObject>>& Scene::GetGameObjects() const

@@ -37,3 +37,4 @@
 #include "core/time.h"
 #include "core/engine_loop.h"
 #include "core/application.h"
+#include "core/id.h"

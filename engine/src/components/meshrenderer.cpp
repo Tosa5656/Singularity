@@ -10,12 +10,22 @@ namespace Singularity
 
         void MeshRenderer::SetMesh(Mesh* mesh)
         {
-            m_meshId = mesh ? mesh->GetId() : 0;
+            m_meshAssetId = mesh ? mesh->GetAssetId() : kInvalidAssetId;
+        }
+
+        void MeshRenderer::SetMeshAsset(AssetId assetId)
+        {
+            m_meshAssetId = assetId;
         }
 
         Mesh* MeshRenderer::GetMesh() const
         {
-            return m_meshId != 0 ? Mesh::FindById(m_meshId) : nullptr;
+            return Mesh::FindByAssetId(m_meshAssetId);
+        }
+
+        AssetId MeshRenderer::GetMeshAsset() const
+        {
+            return m_meshAssetId;
         }
 
         bool MeshRenderer::HasMesh() const
@@ -37,7 +47,7 @@ namespace Singularity
         {
             using namespace Reflection;
 
-            SINGULARITY_PROPERTY(MeshRenderer, m_meshId, "mesh", Asset,
+            SINGULARITY_PROPERTY(MeshRenderer, m_meshAssetId, "mesh", Asset,
                 DisplayName("Mesh"), AssetType("Mesh"));
             SINGULARITY_PROPERTY(MeshRenderer, m_isRendering, "rendering", Bool,
                 DisplayName("Rendering"));

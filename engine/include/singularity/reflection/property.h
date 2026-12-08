@@ -54,8 +54,9 @@ namespace Singularity
                 case PropertyType::UInt32:
                 case PropertyType::Float:
                 case PropertyType::Enum:
-                case PropertyType::Asset:
                     return 4;
+                case PropertyType::Asset:
+                    return 8;
                 case PropertyType::Vec2:
                     return 8;
                 case PropertyType::Vec3:

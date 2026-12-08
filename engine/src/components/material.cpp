@@ -45,6 +45,11 @@ namespace Singularity
             return m_texturePath;
         }
 
+        AssetId Material::GetTextureAssetId() const
+        {
+            return HashAssetPath(m_texturePath);
+        }
+
         bool Material::HasTexture() const
         {
             return !m_texturePath.empty();

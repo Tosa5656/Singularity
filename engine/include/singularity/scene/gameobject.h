@@ -8,6 +8,7 @@
 
 #include <singularitylib_export.h>
 
+#include <singularity/core/id.h>
 #include <singularity/reflection/type_id.h>
 
 namespace Singularity
@@ -56,6 +57,8 @@ namespace Singularity
             bool IsDestroyed() const;
             Scene* GetScene() const;
 
+            [[nodiscard]] ObjectId GetId() const;
+
             const std::string& GetName() const;
 
             void Destroy();
@@ -76,8 +79,10 @@ namespace Singularity
             void CleanupDestroyedComponents();
 
             void SetScene(Scene* scene);
+            void SetId(ObjectId id);
 
             std::string m_name;
+            ObjectId m_id = kInvalidObjectId;
             bool m_isActive = true;
             bool m_awake = false;
             bool m_started = false;

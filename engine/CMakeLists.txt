@@ -28,6 +28,7 @@ set(LIBRARY_SOURCES src/graphics/window.cpp
         src/core/time.cpp
         src/core/engine_loop.cpp
         src/core/application.cpp
+        src/core/id.cpp
         src/reflection/type_registry.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/shaders.cpp

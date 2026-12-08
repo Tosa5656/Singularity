@@ -41,6 +41,7 @@ namespace Singularity
                 Utils::ModelData model = Utils::ResourceManager::LoadModel(path);
                 m_vertices = std::move(model.vertices);
                 m_indices = std::move(model.indices);
+                m_sourcePath = path;
                 ++m_revision;
                 return true;
             }
@@ -82,10 +83,34 @@ namespace Singularity
             return m_revision;
         }
 
+        const std::string& Mesh::GetSourcePath() const
+        {
+            return m_sourcePath;
+        }
+
+        AssetId Mesh::GetAssetId() const
+        {
+            return HashAssetPath(m_sourcePath);
+        }
+
         Mesh* Mesh::FindById(uint32_t id)
         {
             auto it = MeshRegistry().find(id);
             return it == MeshRegistry().end() ? nullptr : it->second;
+        }
+
+        Mesh* Mesh::FindByAssetId(AssetId assetId)
+        {
+            if (assetId == kInvalidAssetId)
+                return nullptr;
+
+            for (const auto& entry : MeshRegistry())
+            {
+                if (entry.second && entry.second->GetAssetId() == assetId)
+                    return entry.second;
+            }
+
+            return nullptr;
         }
 
         bool Mesh::IsAlive(uint32_t id)
@@ -95,7 +120,12 @@ namespace Singularity
 
         SINGULARITY_REGISTER_COMPONENT(Mesh, Component, Reflection::TypeFlags::Hidden)
         {
-            (void)info;
+            using namespace Reflection;
+
+            SINGULARITY_PROPERTY(Mesh, m_sourcePath, "sourcePath", String,
+                DisplayName("Source Path"),
+                AssetPathFlag(),
+                AssetType("Mesh"));
         }
     }
 }

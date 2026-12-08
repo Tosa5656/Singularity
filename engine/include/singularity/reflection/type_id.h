@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <string_view>
 
+#include <singularity/core/id.h>
+
 namespace Singularity
 {
     namespace Reflection
@@ -13,13 +15,7 @@ namespace Singularity
 
         constexpr TypeId HashTypeName(std::string_view name)
         {
-            uint64_t hash = 14695981039346656037ull;
-            for (unsigned char character : name)
-            {
-                hash ^= character;
-                hash *= 1099511628211ull;
-            }
-            return hash ? hash : 1;
+            return Fnv1a64(name);
         }
     }
 }

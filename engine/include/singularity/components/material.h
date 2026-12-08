@@ -9,6 +9,7 @@
 #include <singularity/graphics/shader_reference.h>
 #include <singularitylib_export.h>
 
+#include <singularity/core/id.h>
 #include <singularity/reflection/registration.h>
 
 #include "component.h"
@@ -33,6 +34,7 @@ namespace Singularity
 
             void SetTexturePath(const std::string& path);
             const std::string& GetTexturePath() const;
+            [[nodiscard]] AssetId GetTextureAssetId() const;
             bool HasTexture() const;
 
             void SetAmbient(const glm::vec3& ambient);

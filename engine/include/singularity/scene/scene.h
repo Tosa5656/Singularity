@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <singularitylib_export.h>
@@ -29,6 +30,7 @@ namespace Singularity
             ~Scene();
 
             GameObject* CreateGameObject(const std::string& name = "GameObject");
+            GameObject* CreateGameObject(ObjectId id, const std::string& name);
 
             bool RemoveGameObject(GameObject* gameObject);
 
@@ -48,6 +50,7 @@ namespace Singularity
 
             [[nodiscard]] GameObject* GetGameObject(uint32_t index) const;
             [[nodiscard]] GameObject* GetGameObject(const std::string& name) const;
+            [[nodiscard]] GameObject* GetGameObjectById(ObjectId id) const;
             [[nodiscard]] const std::vector<std::unique_ptr<GameObject>>& GetGameObjects() const;
 
             [[nodiscard]] uint32_t GetGameObjectCount() const;
@@ -62,6 +65,7 @@ namespace Singularity
 
             std::string m_name;
             std::vector<std::unique_ptr<GameObject>> m_gameObjects;
+            std::unordered_map<ObjectId, GameObject*> m_objectIndex;
             Components::Camera* m_activeCamera = nullptr;
             bool m_awake = false;
             bool m_started = false;

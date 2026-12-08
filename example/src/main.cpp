@@ -155,6 +155,33 @@ static int RunApplication()
         created ? "created MeshRenderer by TypeId" : "CreateComponent failed");
     helperObject->CreateComponent(1);
 
+    Utils::Logger::LogInfo("Example",
+        "camera object id: " + std::to_string(cameraObject->GetId()));
+    Utils::Logger::LogInfo("Example",
+        std::string("GetGameObjectById resolves camera: ") +
+            (scene.GetGameObjectById(cameraObject->GetId()) == cameraObject ? "yes" : "no"));
+
+    GameObject* restoredObject = scene.CreateGameObject(987654321, "Restored Object");
+    Utils::Logger::LogInfo("Example",
+        "restored object id: " + std::to_string(restoredObject->GetId()) +
+            ", lookup: " +
+            (scene.GetGameObjectById(987654321) == restoredObject ? "ok" : "failed"));
+
+    GameObject* objectAfterReserve = scene.CreateGameObject("After Reserve");
+    Utils::Logger::LogInfo("Example",
+        std::string("generated id avoids reserved range: ") +
+            (objectAfterReserve->GetId() > 987654321 ? "yes" : "no"));
+
+    Utils::Logger::LogInfo("Example",
+        "cube mesh asset id: " + std::to_string(cubeMesh->GetAssetId()) +
+            ", ground renderer mesh asset: " +
+            std::to_string(groundRenderer->GetMeshAsset()));
+    Utils::Logger::LogInfo("Example",
+        std::string("mesh renderer resolves mesh by AssetId: ") +
+            (groundRenderer->GetMesh() == planeMesh ? "yes" : "no"));
+    Utils::Logger::LogInfo("Example",
+        "ground texture asset id: " + std::to_string(groundMaterial->GetTextureAssetId()));
+
     application.Run(scene);
 
     application.Destroy();
