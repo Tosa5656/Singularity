@@ -4,7 +4,11 @@
 #include <SDL3/SDL.h>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <glm/glm.hpp>
+#include <algorithm>
+#include <string>
+#include <vector>
 
 namespace Singularity
 {
@@ -176,6 +180,21 @@ namespace Singularity
             [[nodiscard]] bool IsCursorCaptured() const { return m_cursorCaptured; }
             void SetCursorCaptured(bool captured);
 
+            void PushFocus(SDL_Window* window);
+            void PopFocus(SDL_Window* window);
+            [[nodiscard]] SDL_Window* GetFocusedWindow() const { return m_focusStack.empty() ? m_window : m_focusStack.back(); }
+            [[nodiscard]] bool IsWindowFocused(SDL_Window* window) const;
+            [[nodiscard]] bool IsWindowInFocusStack(SDL_Window* window) const;
+
+            void StartTextInput(SDL_Window* window);
+            void StopTextInput(SDL_Window* window);
+            [[nodiscard]] std::string GetImeComposition() const;
+            [[nodiscard]] uint32_t GetImeCursor() const;
+
+            void SetClipboardText(SDL_Window* window, const std::string& text);
+            [[nodiscard]] std::string GetClipboardText(SDL_Window* window);
+            [[nodiscard]] bool HasClipboardText(SDL_Window* window) const;
+
             void Update();
             void SetWindow(SDL_Window* window);
 
@@ -193,6 +212,12 @@ namespace Singularity
             glm::vec2 m_mousePosition{0.0f};
             glm::vec2 m_mouseDelta{0.0f};
             bool m_cursorCaptured = false;
+            std::vector<SDL_Window*> m_focusStack;
+            std::string m_imeComposition;
+            std::string m_textInputBuffer;
+            uint32_t m_imeCursor = 0;
+            std::string m_clipboardText;
+            bool m_clipboardHasText = false;
         };
     }
 }

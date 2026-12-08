@@ -56,6 +56,8 @@ namespace Singularity
 
         void PollEvents();
         void Destroy();
+
+        [[nodiscard]] Window* GetWindowByBackendHandle(void* backendWindow) const;
     private:
         void EnsureVulkanInstance(const WindowProperties& properties);
         void RefreshScenes();

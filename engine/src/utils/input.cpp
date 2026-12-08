@@ -36,11 +36,12 @@ namespace Singularity
 
         void InputManager::Update()
         {
-            const bool keyboardFocused = m_window && SDL_GetKeyboardFocus() == m_window;
+            const SDL_Window* window = GetFocusedWindow();
+            const bool keyboardFocused = window && SDL_GetKeyboardFocus() == window;
             if (m_cursorCaptured && !keyboardFocused)
                 SetCursorCaptured(false);
 
-            const bool mouseFocused = m_window && SDL_GetMouseFocus() == m_window;
+            const bool mouseFocused = window && SDL_GetMouseFocus() == window;
 
             int numKeys = 0;
             const bool* keys = SDL_GetKeyboardState(&numKeys);
@@ -73,7 +74,7 @@ namespace Singularity
             {
                 m_mousePosition = glm::vec2(mouseX, mouseY);
             }
-            else if (m_window && !m_cursorCaptured)
+            else if (window && !m_cursorCaptured)
             {
                 float globalX = 0.0f;
                 float globalY = 0.0f;
@@ -222,6 +223,67 @@ namespace Singularity
             m_currentMouseButtons.fill(false);
             m_mousePosition = glm::vec2(0.0f);
             m_mouseDelta = glm::vec2(0.0f);
+        }
+
+        void InputManager::PushFocus(SDL_Window *window)
+        {
+            if (window && std::find(m_focusStack.begin(), m_focusStack.end(), window) == m_focusStack.end())
+                m_focusStack.push_back(window);
+        }
+
+        void InputManager::PopFocus(SDL_Window *window)
+        {
+            auto it = std::find(m_focusStack.begin(), m_focusStack.end(), window);
+            if (it != m_focusStack.end())
+                m_focusStack.erase(it);
+        }
+
+        bool InputManager::IsWindowFocused(SDL_Window* window) const
+        {
+            return GetFocusedWindow() == window;
+        }
+
+        bool InputManager::IsWindowInFocusStack(SDL_Window* window) const
+        {
+            return std::find(m_focusStack.begin(), m_focusStack.end(), window) != m_focusStack.end();
+        }
+
+        void InputManager::StartTextInput(SDL_Window* window)
+        {
+            if (window)
+                SDL_StartTextInput(window);
+        }
+
+        void InputManager::StopTextInput(SDL_Window* window)
+        {
+            if (window)
+                SDL_StopTextInput(window);
+        }
+
+        std::string InputManager::GetImeComposition() const
+        {
+            return m_imeComposition;
+        }
+
+        uint32_t InputManager::GetImeCursor() const
+        {
+            return m_imeCursor;
+        }
+
+        void InputManager::SetClipboardText(SDL_Window*, const std::string& text)
+        {
+            SDL_SetClipboardText(text.c_str());
+        }
+
+        std::string InputManager::GetClipboardText(SDL_Window*)
+        {
+            const char* text = SDL_GetClipboardText();
+            return text ? std::string(text) : std::string();
+        }
+
+        bool InputManager::HasClipboardText(SDL_Window*) const
+        {
+            return SDL_HasClipboardText();
         }
     }
 }

@@ -10,6 +10,17 @@ namespace Singularity
 {
     std::unordered_map<SDL_WindowID, Window*> Application::s_windows;
 
+    Window* Application::GetWindowByBackendHandle(void* backendWindow) const
+    {
+        for (auto& [id, window] : s_windows)
+        {
+            if (window && window->GetBackendHandle() == backendWindow)
+                return window;
+        }
+
+        return nullptr;
+    }
+
     Application::Application(const ApplicationProperties& properties, const Utils::LoggerSetupInfo& loggerSetupInfo)
         : m_appProperties(properties),
           m_sdlLifetime(std::make_unique<SdlVideoLifetime>())
@@ -194,6 +205,21 @@ namespace Singularity
 
             auto* window = it->second;
             window->HandleEvent(&event);
+
+            if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED || event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+            {
+                auto focusIt = s_windows.find(windowID);
+                if (focusIt == s_windows.end())
+                    continue;
+
+                auto* focusedWindow = focusIt->second;
+                SDL_Window* backendWindow =
+                    static_cast<SDL_Window*>(focusedWindow->GetBackendHandle());
+                if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED)
+                    focusedWindow->GetInputManager()->PushFocus(backendWindow);
+                else
+                    focusedWindow->GetInputManager()->PopFocus(backendWindow);
+            }
 
             if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
                 std::find(windowsToClose.begin(), windowsToClose.end(), window) == windowsToClose.end())
