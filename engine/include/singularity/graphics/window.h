@@ -1,10 +1,8 @@
 #pragma once
 
 #include <string>
-#include <cstdint>
 #include <functional>
 #include <memory>
-#include <unordered_map>
 
 #include "render.h"
 #include "../utils/input.h"
@@ -18,6 +16,8 @@
 
 #include "SDL3/SDL_events.h"
 #include "singularity/utils/logger.h"
+#include "../core/sdl_video_lifetime.h"
+#include "../core/window_event_utils.h"
 
 namespace Singularity
 {
@@ -65,36 +65,32 @@ namespace Singularity
 
         void HandleEvent(SDL_Event* event);
         void UpdateInput();
-        void Update();
+        void Render();
 
-        uint32_t GetWidth() const;
-        uint32_t GetHeight() const;
+        [[nodiscard]] uint32_t GetWidth() const;
+        [[nodiscard]] uint32_t GetHeight() const;
         void GetPixelSize(uint32_t& outWidth, uint32_t& outHeight) const;
-        GraphicsAPI GetGraphicsAPI() const;
-        std::string GetTitle() const;
+        [[nodiscard]] GraphicsAPI GetGraphicsAPI() const;
+        [[nodiscard]] std::string GetTitle() const;
 
-        bool ShouldClose() const { return m_shouldClose; }
-        bool IsMinimized() const { return m_minimized; }
-        bool HasPendingFramebufferResize() const { return m_framebufferResized; }
+        [[nodiscard]] bool ShouldClose() const { return m_shouldClose; }
+        [[nodiscard]] bool IsMinimized() const { return m_minimized; }
+        [[nodiscard]] bool HasPendingFramebufferResize() const { return m_framebufferResized; }
         void ConsumeFramebufferResize() { m_framebufferResized = false; }
 
         void SetTitle(const std::string& title);
         void SetEventCallback(const EventCallbackFunction& callback) { m_eventCallback = callback; }
 
-        void* GetBackendHandle() const;
-        NativeWindowHandle GetNativeHandle() const;
-        Input::InputManager* GetInputManager() { return &m_input; }
-        const Input::InputManager* GetInputManager() const { return &m_input; }
+        [[nodiscard]] void* GetBackendHandle() const;
+        [[nodiscard]] NativeWindowHandle GetNativeHandle() const;
+        [[nodiscard]] Input::InputManager* GetInputManager() { return &m_input; }
+        [[nodiscard]] const Input::InputManager* GetInputManager() const { return &m_input; }
 
-        RenderPipeline* GetPipeline() const { return m_pipeline.get(); }
-        void SetScene(Scene::Scene* scene)
-        {
-            if (m_pipeline) m_pipeline->SetScene(scene);
-        }
-        void SetSceneManager(Scene::SceneManager* sceneManager)
-        {
-            if (m_pipeline) m_pipeline->SetSceneManager(sceneManager);
-        }
+        [[nodiscard]] RenderPipeline* GetPipeline() const { return m_pipeline.get(); }
+        void SetScene(Scene::Scene* scene) const { if (m_pipeline) m_pipeline->SetScene(scene); }
+        [[nodiscard]] Scene::Scene* GetScene() const { return m_pipeline ? m_pipeline->GetScene() : nullptr; }
+        void SetCamera(Components::Camera* camera) const { if (m_pipeline) m_pipeline->SetCamera(camera); }
+        void SetSceneManager(Scene::SceneManager* sceneManager) const { if (m_pipeline) m_pipeline->SetSceneManager(sceneManager); }
     private:
         struct Impl;
         std::unique_ptr<Impl> m_impl;
@@ -109,49 +105,5 @@ namespace Singularity
         std::unique_ptr<RenderPipeline> m_pipeline;
         EventCallbackFunction m_eventCallback;
         Input::InputManager m_input;
-    };
-
-    struct SINGULARITY_EXPORT Version
-    {
-        uint32_t major = 0;
-        uint32_t minor = 0;
-        uint32_t patch = 1;
-    };
-
-    struct SINGULARITY_EXPORT ApplicationProperties
-    {
-        std::string title = "Singularity Engine";
-        Version version = Version(0, 0, 1);
-    };
-
-    class SINGULARITY_EXPORT Application
-    {
-    public:
-        explicit Application(const ApplicationProperties& properties = ApplicationProperties(), const Utils::LoggerSetupInfo& loggerSetupInfo = Utils::LoggerSetupInfo());
-        ~Application();
-
-        Application(const Application&) = delete;
-        Application& operator=(const Application&) = delete;
-        Application(Application&&) noexcept;
-        Application& operator=(Application&&) noexcept;
-
-        Window* CreateWindow(const WindowProperties& properties = WindowProperties());
-        void DestroyWindow(Window* window);
-
-        bool IsRunning() const { return m_isRunning; }
-
-        void PollEvents();
-        void Destroy();
-    private:
-        void EnsureVulkanInstance(const WindowProperties& properties);
-
-        static std::unordered_map<SDL_WindowID, Window*> s_windows;
-
-        ApplicationProperties m_appProperties;
-        std::unique_ptr<SdlVideoLifetime> m_sdlLifetime;
-#ifdef SINGULARITY_ENABLE_VULKAN
-        std::unique_ptr<Vulkan::Instance> m_vulkanInstance;
-#endif
-        bool m_isRunning = false;
     };
 }

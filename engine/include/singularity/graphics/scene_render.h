@@ -15,6 +15,11 @@ namespace Singularity
         class Scene;
     }
 
+    namespace Components
+    {
+        class Camera;
+    }
+
     struct SINGULARITY_EXPORT SceneDrawData
     {
         std::vector<MeshData> meshes;
@@ -25,9 +30,12 @@ namespace Singularity
         bool hasCamera = false;
     };
 
-    SINGULARITY_EXPORT SceneDrawData CollectSceneDrawData(const Scene::Scene* scene, float aspect);
+    SINGULARITY_EXPORT SceneDrawData CollectSceneDrawData(const Scene::Scene* scene,
+                                                          float aspect,
+                                                          Components::Camera* cameraOverride = nullptr);
 
     SINGULARITY_EXPORT void CollectSceneDrawData(const Scene::Scene* scene,
                                                  float aspect,
-                                                 SceneDrawData& data);
+                                                 SceneDrawData& data,
+                                                 Components::Camera* cameraOverride = nullptr);
 }

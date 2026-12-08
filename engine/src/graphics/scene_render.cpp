@@ -32,14 +32,65 @@ namespace Singularity
         return nullptr;
     }
 
-    SceneDrawData CollectSceneDrawData(const Scene::Scene* scene, float aspect)
+    Components::Camera* RenderPipeline::GetRenderCamera() const
+    {
+        Scene::Scene* scene = GetRenderScene();
+        if (!scene)
+            return nullptr;
+
+        if (m_camera &&
+            Components::Component::IsAlive(m_camera) &&
+            !m_camera->IsDestroyed() &&
+            m_camera->IsActive())
+        {
+            Scene::GameObject* owner = m_camera->GetGameObject();
+            if (owner && owner->GetScene() == scene)
+                return m_camera;
+        }
+
+        return scene->GetActiveCamera();
+    }
+
+    namespace
+    {
+        Components::Camera* ResolveCamera(const Scene::Scene* scene,
+                                          Components::Camera* cameraOverride)
+        {
+            if (!scene)
+                return nullptr;
+
+            if (cameraOverride &&
+                (!Components::Component::IsAlive(cameraOverride) ||
+                 cameraOverride->IsDestroyed() ||
+                 !cameraOverride->IsActive()))
+            {
+                cameraOverride = nullptr;
+            }
+
+            if (!cameraOverride)
+                return scene->GetActiveCamera();
+
+            Scene::GameObject* owner = cameraOverride->GetGameObject();
+            if (!owner || owner->GetScene() != scene)
+                return scene->GetActiveCamera();
+
+            return cameraOverride;
+        }
+    }
+
+    SceneDrawData CollectSceneDrawData(const Scene::Scene* scene,
+                                       float aspect,
+                                       Components::Camera* cameraOverride)
     {
         SceneDrawData data;
-        CollectSceneDrawData(scene, aspect, data);
+        CollectSceneDrawData(scene, aspect, data, cameraOverride);
         return data;
     }
 
-    void CollectSceneDrawData(const Scene::Scene* scene, float aspect, SceneDrawData& data)
+    void CollectSceneDrawData(const Scene::Scene* scene,
+                              float aspect,
+                              SceneDrawData& data,
+                              Components::Camera* cameraOverride)
     {
         data.meshes.clear();
         data.lights.clear();
@@ -51,7 +102,7 @@ namespace Singularity
         if (!scene)
             return;
 
-        if (Components::Camera* camera = scene->GetActiveCamera())
+        if (Components::Camera* camera = ResolveCamera(scene, cameraOverride))
         {
             if (camera->IsActive())
             {

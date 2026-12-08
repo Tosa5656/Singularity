@@ -7,6 +7,7 @@ set(GAME_SOURCES src/main.cpp)
 add_executable(ExampleGame ${GAME_SOURCES})
 singularity_enable_warnings(ExampleGame)
 
+include_directories(include/)
 target_link_libraries(ExampleGame PUBLIC SingularityLib)
 
 find_program(SLANGC_EXECUTABLE slangc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{SLANG_DIR}/bin")

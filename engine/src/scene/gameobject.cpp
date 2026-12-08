@@ -74,7 +74,7 @@ namespace Singularity
             }
         }
 
-        void GameObject::FixedUpdate()
+        void GameObject::FixedUpdate(float fixedDeltaTime)
         {
             CallbackScope scope(this);
             if (!m_isActive || m_destroyed) return;
@@ -83,7 +83,7 @@ namespace Singularity
             {
                 Components::Component* component = m_components[index].get();
                 if (component && component->IsActive())
-                    component->FixedUpdate();
+                    component->FixedUpdate(fixedDeltaTime);
             }
         }
 

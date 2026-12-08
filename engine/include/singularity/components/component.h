@@ -14,14 +14,17 @@ namespace Singularity
         class SINGULARITY_EXPORT Component
         {
         public:
-            virtual ~Component() = default;
+            Component();
+            virtual ~Component();
+
+            [[nodiscard]] static bool IsAlive(const Component* component);
 
             void Destroy();
 
             virtual void Awake() {}
             virtual void Start() {}
             virtual void Update(float) {}
-            virtual void FixedUpdate() {}
+            virtual void FixedUpdate(float) {}
             virtual void OnEnable() {}
             virtual void OnDisable() {}
             virtual void OnDestroy() {}

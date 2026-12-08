@@ -32,7 +32,7 @@ namespace Singularity
             void Awake();
             void Start();
             void Update(float deltaTime);
-            void FixedUpdate();
+            void FixedUpdate(float fixedDeltaTime);
 
             template<typename T, typename... Args>
             T* AddComponent(Args&&... args);

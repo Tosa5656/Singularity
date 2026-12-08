@@ -13,6 +13,11 @@ namespace Singularity
         class SceneManager;
     }
 
+    namespace Components
+    {
+        class Camera;
+    }
+
     class SINGULARITY_EXPORT RenderPipeline
     {
     public:
@@ -31,6 +36,7 @@ namespace Singularity
             m_window = nullptr;
             m_scene = nullptr;
             m_sceneManager = nullptr;
+            m_camera = nullptr;
         }
 
         void SetScene(Scene::Scene* scene) { m_scene = scene; }
@@ -39,12 +45,17 @@ namespace Singularity
         void SetSceneManager(Scene::SceneManager* sceneManager) { m_sceneManager = sceneManager; }
         Scene::SceneManager* GetSceneManager() const { return m_sceneManager; }
 
+        void SetCamera(Components::Camera* camera) { m_camera = camera; }
+        [[nodiscard]] Components::Camera* GetCamera() const { return m_camera; }
+
         Scene::Scene* GetRenderScene() const;
+        [[nodiscard]] Components::Camera* GetRenderCamera() const;
     protected:
         ApplicationProperties* m_applicationProperties = nullptr;
         Window* m_window = nullptr;
         Scene::Scene* m_scene = nullptr;
         Scene::SceneManager* m_sceneManager = nullptr;
+        Components::Camera* m_camera = nullptr;
         bool m_isInitialized = false;
     };
 

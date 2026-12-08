@@ -2,75 +2,19 @@
 
 #include <SDL3/SDL.h>
 #include <algorithm>
-#include <atomic>
 #include <stdexcept>
 #include <vector>
 
+#include "singularity/core/sdl_video_lifetime.h"
+#include "singularity/core/window_event_utils.h"
+
 namespace Singularity
 {
-    static std::atomic<uint32_t> s_SDLWindowCount{0};
-
-    class SdlVideoLifetime
-    {
-    public:
-        SdlVideoLifetime()
-        {
-            if (s_SDLWindowCount.fetch_add(1) == 0)
-            {
-                if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
-                {
-                    s_SDLWindowCount.fetch_sub(1);
-                    throw std::runtime_error(std::string("Failed to initialize SDL3 video: ") + SDL_GetError());
-                }
-            }
-        }
-
-        ~SdlVideoLifetime()
-        {
-            if (s_SDLWindowCount.fetch_sub(1) == 1)
-                SDL_QuitSubSystem(SDL_INIT_VIDEO);
-        }
-
-        SdlVideoLifetime(const SdlVideoLifetime&) = delete;
-        SdlVideoLifetime& operator=(const SdlVideoLifetime&) = delete;
-    };
-
-    std::unordered_map<SDL_WindowID, Window*> Application::s_windows;
-
     struct Window::Impl
     {
         SDL_Window* handle = nullptr;
         WindowProperties properties;
     };
-
-    static bool TryGetEventWindowID(const SDL_Event& event, SDL_WindowID& outID)
-    {
-        if (event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST)
-        {
-            outID = event.window.windowID;
-            return true;
-        }
-
-        switch (event.type)
-        {
-            case SDL_EVENT_KEY_DOWN:
-            case SDL_EVENT_KEY_UP:
-                outID = event.key.windowID;
-                return true;
-            case SDL_EVENT_MOUSE_MOTION:
-                outID = event.motion.windowID;
-                return true;
-            case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            case SDL_EVENT_MOUSE_BUTTON_UP:
-                outID = event.button.windowID;
-                return true;
-            case SDL_EVENT_MOUSE_WHEEL:
-                outID = event.wheel.windowID;
-                return true;
-            default:
-                return false;
-        }
-    }
 
     Window::Window(const WindowProperties& properties,
                    ApplicationProperties* applicationProperties,
@@ -289,7 +233,7 @@ namespace Singularity
             m_input.Update();
     }
 
-    void Window::Update()
+    void Window::Render()
     {
         if (m_pipeline)
             m_pipeline->Draw();
@@ -345,113 +289,5 @@ namespace Singularity
     #endif
 
         return native;
-    }
-
-    Application::Application(const ApplicationProperties& properties, const Utils::LoggerSetupInfo& loggerSetupInfo)
-        : m_appProperties(properties),
-          m_sdlLifetime(std::make_unique<SdlVideoLifetime>())
-    {
-        m_isRunning = true;
-        Utils::Logger::Setup(loggerSetupInfo);
-    }
-
-    Application::~Application()
-    {
-        Destroy();
-    }
-
-    Application::Application(Application&&) noexcept = default;
-    Application& Application::operator=(Application&&) noexcept = default;
-
-    void Application::EnsureVulkanInstance(const WindowProperties& properties)
-    {
-#ifdef SINGULARITY_ENABLE_VULKAN
-        if (properties.api != GraphicsAPI::Vulkan || m_vulkanInstance)
-            return;
-
-        Vulkan::VulkanRenderPipeline::LoadLibrary();
-        m_vulkanInstance = Vulkan::VulkanRenderPipeline::CreateInstance(m_appProperties);
-#else
-        if (properties.api == GraphicsAPI::Vulkan)
-            throw std::runtime_error("Vulkan backend is disabled in this build");
-#endif
-    }
-
-    Window* Application::CreateWindow(const WindowProperties& properties)
-    {
-        EnsureVulkanInstance(properties);
-
-#ifdef SINGULARITY_ENABLE_VULKAN
-        void* backendContext = m_vulkanInstance.get();
-#else
-        void* backendContext = nullptr;
-#endif
-        Window* window = new Window(properties, &m_appProperties, backendContext);
-        SDL_WindowID id = SDL_GetWindowID(static_cast<SDL_Window*>(window->GetBackendHandle()));
-        s_windows[id] = window;
-        m_isRunning = true;
-        return window;
-    }
-
-    void Application::DestroyWindow(Window* window)
-    {
-        if (!window)
-            return;
-
-        auto id = SDL_GetWindowID(static_cast<SDL_Window*>(window->GetBackendHandle()));
-        s_windows.erase(id);
-        delete window;
-
-        if (s_windows.empty())
-            m_isRunning = false;
-    }
-
-    void Application::PollEvents()
-    {
-        std::vector<Window*> windowsToClose;
-        SDL_Event event;
-
-        while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_EVENT_QUIT)
-            {
-                for (auto& [id, window] : s_windows)
-                    window->HandleEvent(&event);
-
-                Destroy();
-                return;
-            }
-
-            SDL_WindowID windowID{};
-            if (!TryGetEventWindowID(event, windowID))
-                continue;
-
-            auto it = s_windows.find(windowID);
-            if (it == s_windows.end())
-                continue;
-
-            auto* window = it->second;
-            window->HandleEvent(&event);
-
-            if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
-                std::find(windowsToClose.begin(), windowsToClose.end(), window) == windowsToClose.end())
-                    windowsToClose.push_back(window);
-        }
-
-        for (auto* window : windowsToClose)
-            DestroyWindow(window);
-
-        for (auto& entry : s_windows)
-            entry.second->UpdateInput();
-    }
-
-    void Application::Destroy()
-    {
-        while (!s_windows.empty())
-            DestroyWindow(s_windows.begin()->second);
-
-#ifdef SINGULARITY_ENABLE_VULKAN
-        m_vulkanInstance.reset();
-#endif
-        m_isRunning = false;
     }
 }

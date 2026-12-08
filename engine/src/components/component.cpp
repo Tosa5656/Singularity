@@ -1,5 +1,7 @@
 #include "singularity/components/component.h"
 
+#include <unordered_set>
+
 #include <singularity/scene/gameobject.h>
 #include <singularity/components/transform.h>
 
@@ -7,6 +9,30 @@ namespace Singularity
 {
     namespace Components
     {
+        namespace
+        {
+            std::unordered_set<const Component*>& AliveComponents()
+            {
+                static auto* components = new std::unordered_set<const Component*>();
+                return *components;
+            }
+        }
+
+        Component::Component()
+        {
+            AliveComponents().insert(this);
+        }
+
+        Component::~Component()
+        {
+            AliveComponents().erase(this);
+        }
+
+        bool Component::IsAlive(const Component* component)
+        {
+            return component && AliveComponents().find(component) != AliveComponents().end();
+        }
+
         void Component::Destroy()
         {
             Scene::GameObject::CallbackScope scope(m_gameObject);

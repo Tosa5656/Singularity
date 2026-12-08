@@ -139,7 +139,7 @@ namespace Singularity
             Scene::Scene* scene = GetRenderScene();
             if (scene)
             {
-                CollectSceneDrawData(scene, aspect, m_sceneData);
+                CollectSceneDrawData(scene, aspect, m_sceneData, GetRenderCamera());
                 if (m_sceneData.hasCamera && !m_sceneData.meshes.empty())
                     DrawScene(m_sceneData);
             }

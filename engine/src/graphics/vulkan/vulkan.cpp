@@ -1,4 +1,5 @@
 #include "singularity/graphics/vulkan/vulkan.h"
+#include "singularity/core/application.h"
 #include "singularity/graphics/window.h"
 #include "singularity/utils/resources.h"
 #include "singularity/utils/logger.h"
@@ -645,7 +646,7 @@ namespace Singularity
                     ? static_cast<float>(extent.width) / static_cast<float>(extent.height)
                     : 1.0f;
 
-                CollectSceneDrawData(scene, aspect, m_sceneData);
+                CollectSceneDrawData(scene, aspect, m_sceneData, GetRenderCamera());
                 if (m_sceneData.hasCamera && !m_sceneData.meshes.empty())
                     UpdateSceneUniformBuffers(frameIndex, m_sceneData, extent);
             }

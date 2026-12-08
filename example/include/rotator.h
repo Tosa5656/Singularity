@@ -1,0 +1,25 @@
+#pragma once
+
+#include <glm/glm.hpp>
+
+#include <singularity/components/component.h>
+#include <singularity/components/transform.h>
+#include <singularity/scene/gameobject.h>
+
+using namespace Singularity;
+
+class Rotator final : public Components::Component
+{
+public:
+    explicit Rotator(float degreesPerSecond)
+        : m_degreesPerSecond(degreesPerSecond) {}
+
+    void Update(float deltaTime) override
+    {
+        GetGameObject()->GetTransform()->RotateEuler(
+            glm::vec3(0.0f, m_degreesPerSecond * deltaTime, 0.0f));
+    }
+
+private:
+    float m_degreesPerSecond;
+};

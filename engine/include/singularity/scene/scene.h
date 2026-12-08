@@ -35,19 +35,22 @@ namespace Singularity
             void Awake();
             void Start();
             void Update(float deltaTime);
-            void FixedUpdate();
+            void FixedUpdate(float fixedDeltaTime);
 
             void SetName(const std::string& name);
-            const std::string& GetName() const;
+            [[nodiscard]] const std::string& GetName() const;
+
+            void SetInterpolationAlpha(float alpha);
+            [[nodiscard]] float GetInterpolationAlpha() const;
 
             void SetActiveCamera(Components::Camera* camera);
-            Components::Camera* GetActiveCamera() const;
+            [[nodiscard]] Components::Camera* GetActiveCamera() const;
 
-            GameObject* GetGameObject(uint32_t index) const;
-            GameObject* GetGameObject(const std::string& name) const;
-            const std::vector<std::unique_ptr<GameObject>>& GetGameObjects() const;
+            [[nodiscard]] GameObject* GetGameObject(uint32_t index) const;
+            [[nodiscard]] GameObject* GetGameObject(const std::string& name) const;
+            [[nodiscard]] const std::vector<std::unique_ptr<GameObject>>& GetGameObjects() const;
 
-            uint32_t GetGameObjectCount() const;
+            [[nodiscard]] uint32_t GetGameObjectCount() const;
 
             static bool IsAlive(const Scene* scene);
         private:
@@ -63,6 +66,7 @@ namespace Singularity
             bool m_awake = false;
             bool m_started = false;
             uint32_t m_updateDepth = 0;
+            float m_interpolationAlpha = 0.0f;
         };
 
         class SINGULARITY_EXPORT SceneManager
@@ -77,14 +81,15 @@ namespace Singularity
             Scene* CreateScene(const std::string& name = "Scene");
             bool RemoveScene(Scene* scene);
 
-            Scene* GetScene(uint32_t index) const;
-            Scene* GetScene(const std::string& name) const;
-            uint32_t GetSceneCount() const;
+            [[nodiscard]] Scene* GetScene(uint32_t index) const;
+            [[nodiscard]] Scene* GetScene(const std::string& name) const;
+            [[nodiscard]] uint32_t GetSceneCount() const;
 
             void SetActiveScene(Scene* scene);
-            Scene* GetActiveScene() const;
+            [[nodiscard]] Scene* GetActiveScene() const;
 
             void Update(float deltaTime);
+            void FixedUpdate(float fixedDeltaTime);
 
             static bool IsAlive(const SceneManager* sceneManager);
         private:

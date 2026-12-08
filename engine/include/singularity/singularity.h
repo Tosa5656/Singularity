@@ -28,3 +28,7 @@
 
 #include "utils/input.h"
 #include "utils/resources.h"
+
+#include "core/time.h"
+#include "core/engine_loop.h"
+#include "core/application.h"

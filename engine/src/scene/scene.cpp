@@ -128,7 +128,7 @@ namespace Singularity
                 CleanupDestroyedObjects();
         }
 
-        void Scene::FixedUpdate()
+        void Scene::FixedUpdate(float fixedDeltaTime)
         {
             {
                 UpdateScope scope(m_updateDepth);
@@ -138,7 +138,7 @@ namespace Singularity
                 {
                     GameObject* gameObject = m_gameObjects[index].get();
                     if (gameObject && gameObject->IsActive())
-                        gameObject->FixedUpdate();
+                        gameObject->FixedUpdate(fixedDeltaTime);
                 }
             }
             if (m_updateDepth == 0)
@@ -179,6 +179,16 @@ namespace Singularity
         const std::string& Scene::GetName() const
         {
             return m_name;
+        }
+
+        void Scene::SetInterpolationAlpha(float alpha)
+        {
+            m_interpolationAlpha = alpha;
+        }
+
+        float Scene::GetInterpolationAlpha() const
+        {
+            return m_interpolationAlpha;
         }
 
         void Scene::SetActiveCamera(Components::Camera* camera)
@@ -340,6 +350,12 @@ namespace Singularity
         {
             if (Scene* activeScene = GetActiveScene())
                 activeScene->Update(deltaTime);
+        }
+
+        void SceneManager::FixedUpdate(float fixedDeltaTime)
+        {
+            if (Scene* active = GetActiveScene())
+                active->FixedUpdate(fixedDeltaTime);
         }
 
         bool SceneManager::IsAlive(const SceneManager* sceneManager)

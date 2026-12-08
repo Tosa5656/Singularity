@@ -1,9 +1,11 @@
 #include <singularity/singularity.h>
 #include <singularity/utils/logger.h>
 
-#include <chrono>
 #include <exception>
 #include <vector>
+
+#include <app.h>
+#include <rotator.h>
 
 using namespace Singularity;
 using namespace Singularity::Scene;
@@ -41,9 +43,12 @@ static int RunApplication()
 
     GameObject* cameraObject = scene.CreateGameObject("Camera");
     cameraObject->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 2.0f, 7.0f));
-    Camera* camera = cameraObject->AddComponent<Camera>();
-    camera->SetLookAt(glm::vec3(0.0f, 1.0f, 0.0f));
-    scene.SetActiveCamera(camera);
+    Camera* cameraA = cameraObject->AddComponent<Camera>();
+    cameraA->SetLookAt(glm::vec3(0.0f, 1.0f, 0.0f));
+    GameObject* cameraBObject = scene.CreateGameObject("Camera B");
+    cameraBObject->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 2.0f, -7.0f));
+    Camera* cameraB = cameraBObject->AddComponent<Camera>();
+    cameraB->SetLookAt(glm::vec3(0.0f, 1.0f, 0.0f));
 
     GameObject* sunObject = scene.CreateGameObject("Sun");
     sunObject->GetTransform()->SetLocalRotationEuler(glm::vec3(-55.0f, -35.0f, 0.0f));
@@ -87,6 +92,9 @@ static int RunApplication()
     groundMaterial->SetSpecular(glm::vec3(0.15f));
     groundMaterial->SetShininess(16.0f);
 
+    GameObject* appObject = scene.CreateGameObject("Application");
+    appObject->AddComponent<AppController>(application, *window);
+
     std::vector<GameObject*> cubes;
     const glm::vec4 colors[] = {
         glm::vec4(0.95f, 0.35f, 0.3f, 0.5f),
@@ -105,6 +113,7 @@ static int RunApplication()
         cube->GetTransform()->SetLocalPosition(positions[index]);
         MeshRenderer* renderer = cube->AddComponent<MeshRenderer>();
         renderer->SetMesh(cubeMesh);
+        cube->AddComponent<Rotator>(6.0f + static_cast<float>(index) * 12.0f);
 
         Material* material = cube->AddComponent<Material>();
         material->SetColor(colors[index]);
@@ -117,41 +126,10 @@ static int RunApplication()
         cubes.push_back(cube);
     }
 
-    scene.Awake();
-    scene.Start();
+    window->SetCamera(cameraA);
+    window2->SetCamera(cameraB);
 
-    window->SetScene(&scene);
-    window2->SetScene(&scene);
-
-    auto previousTime = std::chrono::steady_clock::now();
-
-    while (application.IsRunning())
-    {
-        application.PollEvents();
-
-        const bool wPressed = window->GetInputManager()->IsPressed(KeyCode::W) || window2->GetInputManager()->IsPressed(KeyCode::W);
-
-        if (wPressed)
-            Utils::Logger::LogInfo("Example", "W");
-
-        const auto currentTime = std::chrono::steady_clock::now();
-        const float deltaTime = std::chrono::duration<float>(currentTime - previousTime).count();
-        previousTime = currentTime;
-
-        for (size_t index = 0; index < cubes.size(); ++index)
-        {
-            const float angle = deltaTime * (6.0f + static_cast<float>(index) * 12.0f);
-            cubes[index]->GetTransform()->RotateEuler(glm::vec3(0.0f, angle, 0.0f));
-        }
-
-        scene.Update(deltaTime);
-
-        if (!window->IsMinimized())
-            window->Update();
-
-        if (!window2->IsMinimized())
-            window2->Update();
-    }
+    application.Run(scene);
 
     application.Destroy();
 
