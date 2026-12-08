@@ -31,23 +31,6 @@ namespace Singularity
                 return std::max(1u, shifted);
             }
 
-            [[nodiscard]] vk::Format ToVkFormat(TextureFormat format)
-            {
-                switch (format)
-                {
-                    case TextureFormat::eR8Unorm:
-                        return vk::Format::eR8Unorm;
-                    case TextureFormat::eR8G8B8A8Unorm:
-                        return vk::Format::eR8G8B8A8Unorm;
-                    case TextureFormat::eR8G8B8A8Srgb:
-                        return vk::Format::eR8G8B8A8Srgb;
-                    case TextureFormat::eR16G16B16A16Sfloat:
-                        return vk::Format::eR16G16B16A16Sfloat;
-                }
-
-                throw std::runtime_error("Unsupported Vulkan texture format");
-            }
-
             [[nodiscard]] VkImageType ToVkImageType(TextureType type)
             {
                 return type == TextureType::e3D ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
@@ -211,6 +194,23 @@ namespace Singularity
                         vmaDestroyBuffer(allocator, buffer, allocation);
                 }
             };
+        }
+
+        vk::Format ToVkFormat(TextureFormat format)
+        {
+            switch (format)
+            {
+                case TextureFormat::eR8Unorm:
+                    return vk::Format::eR8Unorm;
+                case TextureFormat::eR8G8B8A8Unorm:
+                    return vk::Format::eR8G8B8A8Unorm;
+                case TextureFormat::eR8G8B8A8Srgb:
+                    return vk::Format::eR8G8B8A8Srgb;
+                case TextureFormat::eR16G16B16A16Sfloat:
+                    return vk::Format::eR16G16B16A16Sfloat;
+            }
+
+            throw std::runtime_error("Unsupported Vulkan texture format");
         }
 
         Sampler::Sampler(Device* device, const Singularity::SamplerCreateInfo& createInfo)

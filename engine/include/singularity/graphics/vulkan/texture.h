@@ -18,6 +18,8 @@ namespace Singularity
 {
     namespace Vulkan
     {
+        [[nodiscard]] vk::Format ToVkFormat(TextureFormat format);
+
         class SINGULARITY_EXPORT Sampler
         {
         public:

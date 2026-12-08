@@ -90,6 +90,8 @@ namespace Singularity
         void SetScene(Scene::Scene* scene) const { if (m_pipeline) m_pipeline->SetScene(scene); }
         [[nodiscard]] Scene::Scene* GetScene() const { return m_pipeline ? m_pipeline->GetScene() : nullptr; }
         void SetCamera(Components::Camera* camera) const { if (m_pipeline) m_pipeline->SetCamera(camera); }
+        void SetRenderTarget(RenderTarget* target) const { if (m_pipeline) m_pipeline->SetRenderTarget(target); }
+        [[nodiscard]] RenderTarget* GetRenderTarget() const { return m_pipeline ? m_pipeline->GetRenderTarget() : nullptr; }
         void SetSceneManager(Scene::SceneManager* sceneManager) const { if (m_pipeline) m_pipeline->SetSceneManager(sceneManager); }
     private:
         struct Impl;

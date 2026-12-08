@@ -34,6 +34,18 @@ namespace Singularity
             bool transparent = false;
         };
 
+        struct SINGULARITY_EXPORT OffscreenTargetInfo
+        {
+            vk::Image colorImage = nullptr;
+            vk::ImageView colorView = nullptr;
+            vk::Image depthImage = nullptr;
+            vk::ImageView depthView = nullptr;
+            vk::Extent2D extent{};
+            vk::ImageLayout colorLayout = vk::ImageLayout::eUndefined;
+            const GraphicsPipeline* opaquePipeline = nullptr;
+            const GraphicsPipeline* transparentPipeline = nullptr;
+        };
+
         class SINGULARITY_EXPORT CommandBuffer
         {
         public:
@@ -68,8 +80,34 @@ namespace Singularity
 
             void Record(uint32_t imageIndex,
                         uint32_t frameIndex,
-                        const std::vector<MeshDrawCommand>& draws);
+                        const std::vector<MeshDrawCommand>& draws,
+                        const OffscreenTargetInfo* offscreen = nullptr);
         private:
+
+            void RecordSwapChain(vk::raii::CommandBuffer& commandBuffer,
+                                 uint32_t imageIndex,
+                                 uint32_t frameIndex,
+                                 const DepthBuffer& depthBuffer,
+                                 const std::vector<MeshDrawCommand>& draws);
+            void RecordOffscreen(vk::raii::CommandBuffer& commandBuffer,
+                                 uint32_t imageIndex,
+                                 uint32_t frameIndex,
+                                 const OffscreenTargetInfo& target,
+                                 const std::vector<MeshDrawCommand>& draws);
+            void RecordDraws(vk::raii::CommandBuffer& commandBuffer,
+                             uint32_t frameIndex,
+                             const std::vector<MeshDrawCommand>& draws,
+                             const GraphicsPipeline* opaquePipeline,
+                             const GraphicsPipeline* transparentPipeline);
+            void TransitionImageLayout(vk::raii::CommandBuffer& commandBuffer,
+                                       vk::Image image,
+                                       const vk::ImageSubresourceRange& subresourceRange,
+                                       vk::ImageLayout oldLayout,
+                                       vk::ImageLayout newLayout,
+                                       vk::AccessFlags2 srcAccessMask,
+                                       vk::AccessFlags2 dstAccessMask,
+                                       vk::PipelineStageFlags2 srcStageMask,
+                                       vk::PipelineStageFlags2 dstStageMask);
 
             void TransitionImageLayout(vk::raii::CommandBuffer& commandBuffer,
                                        uint32_t imageIndex,

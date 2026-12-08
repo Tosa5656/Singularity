@@ -25,7 +25,8 @@ namespace Singularity
                                       const Shader* shader,
                                       vk::DescriptorSetLayout descriptorSetLayout = nullptr,
                                       vk::Format depthFormat = vk::Format::eUndefined,
-                                      bool transparent = false);
+                                      bool transparent = false,
+                                      vk::Format colorFormat = vk::Format::eUndefined);
             ~GraphicsPipeline() = default;
 
             GraphicsPipeline(const GraphicsPipeline&) = delete;
@@ -37,6 +38,7 @@ namespace Singularity
             const vk::raii::PipelineLayout* GetPipelineLayout() const { return &m_pipelineLayout; }
             vk::raii::Pipeline* GetPipeline() { return &m_pipeline; }
             const vk::raii::Pipeline* GetPipeline() const { return &m_pipeline; }
+            [[nodiscard]] bool IsValid() const noexcept { return static_cast<bool>(*m_pipeline); }
         private:
             vk::raii::PipelineLayout m_pipelineLayout = nullptr;
             vk::raii::Pipeline m_pipeline = nullptr;

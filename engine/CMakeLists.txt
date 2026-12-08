@@ -12,6 +12,7 @@ option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
 
 set(LIBRARY_SOURCES src/graphics/window.cpp
         src/graphics/texture.cpp
+        src/graphics/rendertarget.cpp
         src/graphics/scene_render.cpp
         src/scene/gameobject.cpp
         src/scene/scene.cpp
@@ -36,6 +37,7 @@ set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/vertices.cpp
         src/graphics/opengl/indices.cpp
         src/graphics/opengl/uniforms.cpp
+        src/graphics/opengl/rendertarget.cpp
         src/graphics/opengl/texture.cpp)
 set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vertices.cpp
         src/graphics/vulkan/vulkan.cpp
@@ -51,6 +53,7 @@ set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vertices.cpp
         src/graphics/vulkan/buffer.cpp
         src/graphics/vulkan/indices.cpp
         src/graphics/vulkan/uniforms.cpp
+        src/graphics/vulkan/rendertarget.cpp
         src/graphics/vulkan/texture.cpp)
 
 include(GenerateExportHeader)

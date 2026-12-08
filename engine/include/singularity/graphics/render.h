@@ -2,6 +2,8 @@
 
 #include <singularitylib_export.h>
 
+#include "rendertarget.h"
+
 namespace Singularity
 {
     struct ApplicationProperties;
@@ -30,8 +32,11 @@ namespace Singularity
             m_isInitialized = true;
         }
         virtual void Draw() {}
+        // Detaches the render target without touching it: the backend pipeline releases the
+        // target's GPU objects first, while its GL context / Vulkan device is still alive.
         virtual void Destroy()
         {
+            m_renderTarget = nullptr;
             m_isInitialized = false;
             m_window = nullptr;
             m_scene = nullptr;
@@ -48,6 +53,9 @@ namespace Singularity
         void SetCamera(Components::Camera* camera) { m_camera = camera; }
         [[nodiscard]] Components::Camera* GetCamera() const { return m_camera; }
 
+        virtual void SetRenderTarget(RenderTarget* target) { m_renderTarget = target; }
+        [[nodiscard]] RenderTarget* GetRenderTarget() const { return m_renderTarget; }
+
         Scene::Scene* GetRenderScene() const;
         [[nodiscard]] Components::Camera* GetRenderCamera() const;
     protected:
@@ -56,6 +64,7 @@ namespace Singularity
         Scene::Scene* m_scene = nullptr;
         Scene::SceneManager* m_sceneManager = nullptr;
         Components::Camera* m_camera = nullptr;
+        RenderTarget* m_renderTarget = nullptr;
         bool m_isInitialized = false;
     };
 

@@ -123,17 +123,31 @@ namespace Singularity
 
             ++m_frameCounter;
 
-            glClearColor(0.15f, 0.2f, 0.3f, 1.0f);
-            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-
             int drawableWidth = 0;
             int drawableHeight = 0;
             SDL_GetWindowSizeInPixels(sdlWindow, &drawableWidth, &drawableHeight);
-            if (drawableWidth > 0 && drawableHeight > 0)
-                glViewport(0, 0, drawableWidth, drawableHeight);
 
-            const float aspect = (drawableWidth > 0 && drawableHeight > 0)
-                ? static_cast<float>(drawableWidth) / static_cast<float>(drawableHeight)
+            RenderTarget* target = GetRenderTarget();
+            if (target && !target->EnsureOpenGLCreated())
+                target = nullptr;
+
+            const uint32_t renderWidth =
+                target ? target->GetWidth() : static_cast<uint32_t>(drawableWidth);
+            const uint32_t renderHeight =
+                target ? target->GetHeight() : static_cast<uint32_t>(drawableHeight);
+
+            if (target)
+                target->Bind();
+
+            glClearColor(0.15f, 0.2f, 0.3f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+            if (renderWidth > 0 && renderHeight > 0)
+                glViewport(
+                    0, 0, static_cast<GLsizei>(renderWidth), static_cast<GLsizei>(renderHeight));
+
+            const float aspect = (renderWidth > 0 && renderHeight > 0)
+                ? static_cast<float>(renderWidth) / static_cast<float>(renderHeight)
                 : 1.0f;
 
             Scene::Scene* scene = GetRenderScene();
@@ -142,6 +156,18 @@ namespace Singularity
                 CollectSceneDrawData(scene, aspect, m_sceneData, GetRenderCamera());
                 if (m_sceneData.hasCamera && !m_sceneData.meshes.empty())
                     DrawScene(m_sceneData);
+            }
+
+            if (target)
+            {
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+                glBlitFramebuffer(
+                    0, 0, static_cast<GLint>(renderWidth), static_cast<GLint>(renderHeight),
+                    0, 0, drawableWidth, drawableHeight,
+                    GL_COLOR_BUFFER_BIT, GL_LINEAR);
+                target->Unbind();
+                if (drawableWidth > 0 && drawableHeight > 0)
+                    glViewport(0, 0, drawableWidth, drawableHeight);
             }
 
             SDL_GL_SwapWindow(sdlWindow);
@@ -412,6 +438,9 @@ namespace Singularity
                 SDL_Window* sdlWindow = static_cast<SDL_Window*>(m_window->GetBackendHandle());
                 SDL_GL_MakeCurrent(sdlWindow, static_cast<SDL_GLContext>(m_context));
             }
+
+            if (m_renderTarget)
+                m_renderTarget->Destroy();
 
             m_uniformBuffer = UniformBuffer();
             m_sceneMeshes.clear();

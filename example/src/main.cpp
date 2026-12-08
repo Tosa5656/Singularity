@@ -6,6 +6,7 @@
 
 #include <app.h>
 #include <rotator.h>
+#include <target_resizer.h>
 
 using namespace Singularity;
 using namespace Singularity::Scene;
@@ -16,9 +17,25 @@ static int RunApplication()
 {
     ApplicationProperties applicationProperties;
     applicationProperties.title = "Example Game";
-    applicationProperties.version = Version(0, 0, 1);
+    applicationProperties.version = Version(0, 3, 4);
 
     Application application(applicationProperties);
+
+    RenderTargetCreateInfo openGlTargetInfo;
+    openGlTargetInfo.width = 1280;
+    openGlTargetInfo.height = 720;
+    openGlTargetInfo.colorFormat = TextureFormat::eR8G8B8A8Srgb;
+    openGlTargetInfo.depth = true;
+    openGlTargetInfo.debugName = "Example OpenGL Target";
+    RenderTarget openGlRenderTarget(openGlTargetInfo);
+
+    RenderTargetCreateInfo vulkanTargetInfo;
+    vulkanTargetInfo.width = 1280;
+    vulkanTargetInfo.height = 720;
+    vulkanTargetInfo.colorFormat = TextureFormat::eR8G8B8A8Srgb;
+    vulkanTargetInfo.depth = true;
+    vulkanTargetInfo.debugName = "Example Vulkan Target";
+    RenderTarget vulkanRenderTarget(vulkanTargetInfo);
 
     WindowProperties properties;
     properties.title = "Example Game | OpenGL";
@@ -38,6 +55,16 @@ static int RunApplication()
 
     Window* window = application.CreateWindow(properties);
     Window* window2 = application.CreateWindow(properties2);
+
+    window->SetRenderTarget(&openGlRenderTarget);
+    window2->SetRenderTarget(&vulkanRenderTarget);
+
+    Utils::Logger::LogInfo(
+        "Example",
+        "render targets attached: OpenGL " + std::to_string(openGlRenderTarget.GetWidth()) + "x" +
+            std::to_string(openGlRenderTarget.GetHeight()) + ", Vulkan " +
+            std::to_string(vulkanRenderTarget.GetWidth()) + "x" + std::to_string(vulkanRenderTarget.GetHeight()) +
+            " (on-screen display of the targets arrives with ImGui in 0.4.0)");
 
     Singularity::Scene::Scene scene("Example Scene");
 
@@ -181,6 +208,12 @@ static int RunApplication()
             (groundRenderer->GetMesh() == planeMesh ? "yes" : "no"));
     Utils::Logger::LogInfo("Example",
         "ground texture asset id: " + std::to_string(groundMaterial->GetTextureAssetId()));
+
+    GameObject* resizerObject = scene.CreateGameObject("Render Target Resizer");
+    resizerObject->AddComponent<TargetResizer>(&openGlRenderTarget, &vulkanRenderTarget);
+    Utils::Logger::LogInfo(
+    "Example",
+        "render target resize scheduled: half size at 2s, original size at 5s");
 
     application.Run(scene);
 

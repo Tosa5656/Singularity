@@ -129,6 +129,10 @@ namespace Singularity
             Sampler m_sampler;
             GraphicsPipeline m_graphicsPipeline;
             GraphicsPipeline m_transparentPipeline;
+            GraphicsPipeline m_targetGraphicsPipeline;
+            GraphicsPipeline m_targetTransparentPipeline;
+            vk::Format m_activeColorFormat = vk::Format::eUndefined;
+            vk::Format m_targetColorFormat = vk::Format::eUndefined;
             CommandBuffer m_commandBuffers;
             SyncObjects m_syncObjects;
             SceneDrawData m_sceneData;

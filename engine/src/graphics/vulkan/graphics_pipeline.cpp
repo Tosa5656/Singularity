@@ -15,7 +15,8 @@ namespace Singularity
                                            const Shader* shader,
                                            vk::DescriptorSetLayout descriptorSetLayout,
                                            vk::Format depthFormat,
-                                           bool transparent)
+                                           bool transparent,
+                                           vk::Format colorFormat)
         {
             if (!device || !device->GetDevice())
                 throw std::runtime_error("Cannot create a graphics pipeline without a logical device");
@@ -111,7 +112,9 @@ namespace Singularity
             pipelineLayoutInfo.pushConstantRangeCount = 0;
             m_pipelineLayout = vk::raii::PipelineLayout(*device->GetDevice(), pipelineLayoutInfo);
 
-            const vk::Format colorFormat = swapChain->GetSurfaceFormat().format;
+            const vk::Format effectiveColorFormat = colorFormat != vk::Format::eUndefined
+                ? colorFormat
+                : swapChain->GetSurfaceFormat().format;
 
             vk::StructureChain<vk::GraphicsPipelineCreateInfo, vk::PipelineRenderingCreateInfo> createInfoChain;
             auto& pipelineInfo = createInfoChain.get<vk::GraphicsPipelineCreateInfo>();
@@ -130,7 +133,7 @@ namespace Singularity
 
             auto& renderingInfo = createInfoChain.get<vk::PipelineRenderingCreateInfo>();
             renderingInfo.colorAttachmentCount = 1;
-            renderingInfo.pColorAttachmentFormats = &colorFormat;
+            renderingInfo.pColorAttachmentFormats = &effectiveColorFormat;
             renderingInfo.depthAttachmentFormat = depthFormat;
 
             m_pipeline = vk::raii::Pipeline(

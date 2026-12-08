@@ -3,6 +3,7 @@
 #include "graphics/window.h"
 #include "graphics/vertices.h"
 #include "graphics/texture.h"
+#include "graphics/rendertarget.h"
 #include "graphics/light.h"
 #include "graphics/mesh_data.h"
 #include "graphics/scene_render.h"

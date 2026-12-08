@@ -68,6 +68,12 @@ namespace Singularity
             createInfo.imageExtent = m_extent;
             createInfo.imageArrayLayers = 1;
             createInfo.imageUsage = vk::ImageUsageFlagBits::eColorAttachment;
+            if (!(m_support.capabilities.supportedUsageFlags & vk::ImageUsageFlagBits::eTransferDst))
+                throw std::runtime_error("Surface does not support render target presentation transfers");
+            if (!(physicalDevice->GetDevice()->getFormatProperties(m_surfaceFormat.format).optimalTilingFeatures &
+                  vk::FormatFeatureFlagBits::eBlitDst))
+                throw std::runtime_error("Swap chain format does not support render target blits");
+            createInfo.imageUsage |= vk::ImageUsageFlagBits::eTransferDst;
             createInfo.imageSharingMode = differentFamilies ? vk::SharingMode::eConcurrent : vk::SharingMode::eExclusive;
             createInfo.queueFamilyIndexCount = differentFamilies ? 2u : 0u;
             createInfo.pQueueFamilyIndices = differentFamilies ? queueFamilyIndices : nullptr;

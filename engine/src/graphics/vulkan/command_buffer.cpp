@@ -28,7 +28,7 @@ namespace Singularity
                 throw std::runtime_error("Cannot create a command pool without a logical device");
             if (!swapChain || !swapChain->GetSwapChain())
                 throw std::runtime_error("Cannot create command buffers without a swap chain");
-            if (!pipeline || !pipeline->GetPipeline())
+            if (!pipeline || !pipeline->IsValid())
                 throw std::runtime_error("Cannot record commands without a graphics pipeline");
             if (!depthBuffers || depthBuffers->size() < frameCount)
                 throw std::runtime_error("Cannot record commands without depth buffers");
@@ -55,7 +55,8 @@ namespace Singularity
 
         void CommandBuffer::Record(uint32_t imageIndex,
                                    uint32_t frameIndex,
-                                   const std::vector<MeshDrawCommand>& draws)
+                                   const std::vector<MeshDrawCommand>& draws,
+                                   const OffscreenTargetInfo* offscreen)
         {
             vk::raii::CommandBuffer& commandBuffer = m_commandBuffers.at(frameIndex);
             const vk::CommandBuffer commandBufferHandle = commandBuffer;
@@ -75,6 +76,20 @@ namespace Singularity
             vk::CommandBufferBeginInfo beginInfo;
             commandBuffer.begin(beginInfo);
 
+            if (offscreen)
+                RecordOffscreen(commandBuffer, imageIndex, frameIndex, *offscreen, draws);
+            else
+                RecordSwapChain(commandBuffer, imageIndex, frameIndex, depthBuffer, draws);
+
+            commandBuffer.end();
+        }
+
+        void CommandBuffer::RecordSwapChain(vk::raii::CommandBuffer& commandBuffer,
+                                            uint32_t imageIndex,
+                                            uint32_t frameIndex,
+                                            const DepthBuffer& depthBuffer,
+                                            const std::vector<MeshDrawCommand>& draws)
+        {
             TransitionImageLayout(
                 commandBuffer,
                 imageIndex,
@@ -127,10 +142,6 @@ namespace Singularity
             commandBuffer.bindPipeline(
                 vk::PipelineBindPoint::eGraphics,
                 static_cast<vk::Pipeline>(*m_pipeline->GetPipeline()));
-            const GraphicsPipeline* currentPipeline = m_pipeline;
-
-            const vk::PipelineLayout pipelineLayout =
-                static_cast<vk::PipelineLayout>(*m_pipeline->GetPipelineLayout());
 
             const vk::Viewport viewport(
                 0.0f, static_cast<float>(extent.height),
@@ -141,12 +152,197 @@ namespace Singularity
             const vk::Rect2D scissor(vk::Offset2D(0, 0), extent);
             commandBuffer.setScissor(0, scissor);
 
+            RecordDraws(commandBuffer, frameIndex, draws, m_pipeline, m_transparentPipeline);
+            commandBuffer.endRendering();
+
+            TransitionImageLayout(
+                commandBuffer,
+                imageIndex,
+                vk::ImageLayout::eColorAttachmentOptimal,
+                vk::ImageLayout::ePresentSrcKHR,
+                vk::AccessFlagBits2::eColorAttachmentWrite,
+                {},
+                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                vk::PipelineStageFlagBits2::eBottomOfPipe);
+        }
+
+        void CommandBuffer::RecordOffscreen(vk::raii::CommandBuffer& commandBuffer,
+                                            uint32_t imageIndex,
+                                            uint32_t frameIndex,
+                                            const OffscreenTargetInfo& target,
+                                            const std::vector<MeshDrawCommand>& draws)
+        {
+            if (!target.colorImage || !target.colorView ||
+                !target.opaquePipeline || !target.opaquePipeline->IsValid() ||
+                target.extent.width == 0 || target.extent.height == 0)
+            {
+                throw std::runtime_error(
+                    "Cannot record offscreen commands: render target attachments or pipelines are missing");
+            }
+
+            const vk::ImageSubresourceRange colorRange(
+                vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
+
+            {
+                const bool firstUse = target.colorLayout == vk::ImageLayout::eUndefined;
+                vk::ImageMemoryBarrier2 barrier;
+                barrier.srcStageMask = firstUse
+                    ? vk::PipelineStageFlagBits2::eTopOfPipe
+                    : vk::PipelineStageFlagBits2::eFragmentShader;
+                barrier.srcAccessMask = firstUse
+                    ? vk::AccessFlags2{}
+                    : vk::AccessFlagBits2::eShaderRead;
+                barrier.dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+                barrier.dstAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite;
+                barrier.oldLayout = target.colorLayout;
+                barrier.newLayout = vk::ImageLayout::eColorAttachmentOptimal;
+                barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                barrier.image = target.colorImage;
+                barrier.subresourceRange = colorRange;
+
+                vk::DependencyInfo dependencyInfo;
+                dependencyInfo.imageMemoryBarrierCount = 1;
+                dependencyInfo.pImageMemoryBarriers = &barrier;
+                commandBuffer.pipelineBarrier2(dependencyInfo);
+            }
+
+            if (target.depthImage && target.depthView)
+            {
+                TransitionImageLayout(
+                    commandBuffer,
+                    target.depthImage,
+                    vk::ImageSubresourceRange(
+                        vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1),
+                    vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                    vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                    vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                    vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                        vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                    vk::PipelineStageFlagBits2::eLateFragmentTests,
+                    vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                        vk::PipelineStageFlagBits2::eLateFragmentTests);
+            }
+
+            vk::ClearColorValue clearColor = vk::ClearColorValue(0.0f, 0.0f, 0.0f, 1.0f);
+
+            vk::RenderingAttachmentInfo colorAttachment;
+            colorAttachment.imageView = target.colorView;
+            colorAttachment.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
+            colorAttachment.loadOp = vk::AttachmentLoadOp::eClear;
+            colorAttachment.storeOp = vk::AttachmentStoreOp::eStore;
+            colorAttachment.clearValue = clearColor;
+
+            vk::RenderingAttachmentInfo depthAttachment;
+            depthAttachment.imageView = target.depthView;
+            depthAttachment.imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+            depthAttachment.loadOp = vk::AttachmentLoadOp::eClear;
+            depthAttachment.storeOp = vk::AttachmentStoreOp::eStore;
+            depthAttachment.clearValue.depthStencil = vk::ClearDepthStencilValue(1.0f, 0);
+
+            vk::RenderingInfo renderingInfo;
+            renderingInfo.renderArea.offset = vk::Offset2D(0, 0);
+            renderingInfo.renderArea.extent = target.extent;
+            renderingInfo.layerCount = 1;
+            renderingInfo.colorAttachmentCount = 1;
+            renderingInfo.pColorAttachments = &colorAttachment;
+            renderingInfo.pDepthAttachment = target.depthView ? &depthAttachment : nullptr;
+
+            commandBuffer.beginRendering(renderingInfo);
+            commandBuffer.bindPipeline(
+                vk::PipelineBindPoint::eGraphics,
+                static_cast<vk::Pipeline>(*target.opaquePipeline->GetPipeline()));
+
+            const vk::Viewport viewport(
+                0.0f, static_cast<float>(target.extent.height),
+                static_cast<float>(target.extent.width), -static_cast<float>(target.extent.height),
+                0.0f, 1.0f);
+            commandBuffer.setViewport(0, viewport);
+
+            const vk::Rect2D scissor(vk::Offset2D(0, 0), target.extent);
+            commandBuffer.setScissor(0, scissor);
+
+            RecordDraws(commandBuffer, frameIndex, draws, target.opaquePipeline, target.transparentPipeline);
+            commandBuffer.endRendering();
+
+            {
+                vk::ImageMemoryBarrier2 barrier;
+                barrier.srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+                barrier.srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite;
+                barrier.dstStageMask = vk::PipelineStageFlagBits2::eTransfer;
+                barrier.dstAccessMask = vk::AccessFlagBits2::eTransferRead;
+                barrier.oldLayout = vk::ImageLayout::eColorAttachmentOptimal;
+                barrier.newLayout = vk::ImageLayout::eTransferSrcOptimal;
+                barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                barrier.image = target.colorImage;
+                barrier.subresourceRange = colorRange;
+
+                vk::DependencyInfo dependencyInfo;
+                dependencyInfo.imageMemoryBarrierCount = 1;
+                dependencyInfo.pImageMemoryBarriers = &barrier;
+                commandBuffer.pipelineBarrier2(dependencyInfo);
+            }
+
+            TransitionImageLayout(
+                commandBuffer,
+                imageIndex,
+                vk::ImageLayout::eUndefined,
+                vk::ImageLayout::eTransferDstOptimal,
+                {},
+                vk::AccessFlagBits2::eTransferWrite,
+                vk::PipelineStageFlagBits2::eTransfer,
+                vk::PipelineStageFlagBits2::eTransfer);
+
+            const vk::Extent2D windowExtent = m_swapChain->GetExtent();
+            vk::ImageBlit region;
+            region.srcSubresource = vk::ImageSubresourceLayers(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
+            region.srcOffsets[0] = vk::Offset3D(0, 0, 0);
+            region.srcOffsets[1] = vk::Offset3D(
+                static_cast<int32_t>(target.extent.width), static_cast<int32_t>(target.extent.height), 1);
+            region.dstSubresource = region.srcSubresource;
+            region.dstOffsets[0] = vk::Offset3D(0, 0, 0);
+            region.dstOffsets[1] = vk::Offset3D(
+                static_cast<int32_t>(windowExtent.width), static_cast<int32_t>(windowExtent.height), 1);
+            commandBuffer.blitImage(
+                target.colorImage, vk::ImageLayout::eTransferSrcOptimal,
+                m_swapChain->GetImages()[imageIndex], vk::ImageLayout::eTransferDstOptimal,
+                region, vk::Filter::eLinear);
+
+            TransitionImageLayout(
+                commandBuffer, target.colorImage, colorRange,
+                vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
+                vk::AccessFlagBits2::eTransferRead, vk::AccessFlagBits2::eShaderRead,
+                vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eFragmentShader);
+
+            TransitionImageLayout(
+                commandBuffer,
+                imageIndex,
+                vk::ImageLayout::eTransferDstOptimal,
+                vk::ImageLayout::ePresentSrcKHR,
+                vk::AccessFlagBits2::eTransferWrite,
+                {},
+                vk::PipelineStageFlagBits2::eTransfer,
+                vk::PipelineStageFlagBits2::eBottomOfPipe);
+        }
+
+        void CommandBuffer::RecordDraws(vk::raii::CommandBuffer& commandBuffer,
+                                        uint32_t frameIndex,
+                                        const std::vector<MeshDrawCommand>& draws,
+                                        const GraphicsPipeline* opaquePipeline,
+                                        const GraphicsPipeline* transparentPipeline)
+        {
+            const GraphicsPipeline* currentPipeline = opaquePipeline;
+
+            const vk::PipelineLayout pipelineLayout =
+                static_cast<vk::PipelineLayout>(*opaquePipeline->GetPipelineLayout());
+
             for (const MeshDrawCommand& draw : draws)
             {
                 if (!draw.vertexBuffer || !draw.indexBuffer || !draw.descriptorSet)
                     continue;
 
-                const GraphicsPipeline* desiredPipeline = draw.pipeline ? draw.pipeline : ((draw.transparent && m_transparentPipeline) ? m_transparentPipeline : m_pipeline);
+                const GraphicsPipeline* desiredPipeline = draw.pipeline ? draw.pipeline : ((draw.transparent && transparentPipeline) ? transparentPipeline : opaquePipeline);
                 if (desiredPipeline != currentPipeline)
                 {
                     commandBuffer.bindPipeline(
@@ -172,19 +368,6 @@ namespace Singularity
                 commandBuffer.drawIndexed(
                     draw.indexBuffer->GetIndicesCount(), 1, 0, 0, 0);
             }
-            commandBuffer.endRendering();
-
-            TransitionImageLayout(
-                commandBuffer,
-                imageIndex,
-                vk::ImageLayout::eColorAttachmentOptimal,
-                vk::ImageLayout::ePresentSrcKHR,
-                vk::AccessFlagBits2::eColorAttachmentWrite,
-                {},
-                vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                vk::PipelineStageFlagBits2::eBottomOfPipe);
-
-            commandBuffer.end();
         }
 
         void CommandBuffer::TransitionImageLayout(vk::raii::CommandBuffer& commandBuffer,
@@ -211,6 +394,34 @@ namespace Singularity
             barrier.subresourceRange.levelCount = 1;
             barrier.subresourceRange.baseArrayLayer = 0;
             barrier.subresourceRange.layerCount = 1;
+
+            vk::DependencyInfo dependencyInfo;
+            dependencyInfo.imageMemoryBarrierCount = 1;
+            dependencyInfo.pImageMemoryBarriers = &barrier;
+            commandBuffer.pipelineBarrier2(dependencyInfo);
+        }
+
+        void CommandBuffer::TransitionImageLayout(vk::raii::CommandBuffer& commandBuffer,
+                                                  vk::Image image,
+                                                  const vk::ImageSubresourceRange& subresourceRange,
+                                                  vk::ImageLayout oldLayout,
+                                                  vk::ImageLayout newLayout,
+                                                  vk::AccessFlags2 srcAccessMask,
+                                                  vk::AccessFlags2 dstAccessMask,
+                                                  vk::PipelineStageFlags2 srcStageMask,
+                                                  vk::PipelineStageFlags2 dstStageMask)
+        {
+            vk::ImageMemoryBarrier2 barrier;
+            barrier.srcStageMask = srcStageMask;
+            barrier.srcAccessMask = srcAccessMask;
+            barrier.dstStageMask = dstStageMask;
+            barrier.dstAccessMask = dstAccessMask;
+            barrier.oldLayout = oldLayout;
+            barrier.newLayout = newLayout;
+            barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            barrier.image = image;
+            barrier.subresourceRange = subresourceRange;
 
             vk::DependencyInfo dependencyInfo;
             dependencyInfo.imageMemoryBarrierCount = 1;

@@ -17,15 +17,15 @@ namespace Singularity
 
     struct SINGULARITY_EXPORT Version
     {
-        uint32_t major = 0;
-        uint32_t minor = 0;
-        uint32_t patch = 1;
+        uint32_t major = SINGULARITY_VERSION_MAJOR;
+        uint32_t minor = SINGULARITY_VERSION_MINOR;
+        uint32_t patch = SINGULARITY_VERSION_PATCH;
     };
 
     struct SINGULARITY_EXPORT ApplicationProperties
     {
         std::string title = "Singularity Engine";
-        Version version = Version(0, 0, 1);
+        Version version = Version(SINGULARITY_VERSION_MAJOR, SINGULARITY_VERSION_MINOR, SINGULARITY_VERSION_PATCH);
     };
 
     class SINGULARITY_EXPORT Application

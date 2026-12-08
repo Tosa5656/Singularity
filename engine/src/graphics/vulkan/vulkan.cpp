@@ -135,6 +135,7 @@ namespace Singularity
                 MaxFramesInFlight,
                 &m_transparentPipeline);
             m_syncObjects = SyncObjects(&m_device, m_swapChain.GetImageCount());
+            m_activeColorFormat = m_swapChain.GetSurfaceFormat().format;
             m_currentFrame = 0;
         }
 
@@ -211,6 +212,10 @@ namespace Singularity
                 &m_depthBuffers,
                 MaxFramesInFlight,
                 &m_transparentPipeline);
+            m_targetGraphicsPipeline = GraphicsPipeline();
+            m_targetTransparentPipeline = GraphicsPipeline();
+            m_activeColorFormat = m_swapChain.GetSurfaceFormat().format;
+            m_targetColorFormat = vk::Format::eUndefined;
             m_syncObjects.ResizeImages(m_swapChain.GetImageCount());
 
             if (m_window)
@@ -358,14 +363,16 @@ namespace Singularity
                     &sceneShader.shader,
                     **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                     m_depthFormat,
-                    false);
+                    false,
+                    m_activeColorFormat);
                 sceneShader.transparentPipeline = GraphicsPipeline(
                     &m_device,
                     &m_swapChain,
                     &sceneShader.shader,
                     **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                     m_depthFormat,
-                    true);
+                    true,
+                    m_activeColorFormat);
                 sceneShader.lastUsedFrame = m_frameCounter;
 
                 auto [it, inserted] = m_sceneShaders.emplace(key, std::move(sceneShader));
@@ -603,6 +610,62 @@ namespace Singularity
                     return;
             }
 
+            RenderTarget* target = GetRenderTarget();
+            if (target)
+            {
+                RenderTargetVulkanContext targetContext;
+                targetContext.device = &m_device;
+                targetContext.allocator = &m_allocator;
+                targetContext.physicalDevice = m_physicalDevice.GetDevice();
+                targetContext.depthFormat = static_cast<uint64_t>(m_depthFormat);
+                if (!target->EnsureVulkanCreated(targetContext))
+                    target = nullptr;
+            }
+
+            const vk::Format desiredColorFormat = target
+                ? static_cast<vk::Format>(target->GetVulkanHandles().colorFormat)
+                : m_swapChain.GetSurfaceFormat().format;
+
+            if (desiredColorFormat != m_activeColorFormat)
+            {
+                if (m_device.GetDevice())
+                    m_device.GetDevice()->waitIdle();
+                m_sceneShaders.clear();
+                m_activeColorFormat = desiredColorFormat;
+            }
+
+            if (m_targetGraphicsPipeline.IsValid() &&
+                (!target || desiredColorFormat != m_targetColorFormat))
+            {
+                if (m_device.GetDevice())
+                    m_device.GetDevice()->waitIdle();
+                m_targetGraphicsPipeline = GraphicsPipeline();
+                m_targetTransparentPipeline = GraphicsPipeline();
+            }
+            m_targetColorFormat = target ? desiredColorFormat : vk::Format::eUndefined;
+
+            if (target && !m_targetGraphicsPipeline.IsValid())
+            {
+                const vk::Format targetDepthFormat =
+                    target->HasDepth() ? m_depthFormat : vk::Format::eUndefined;
+                m_targetGraphicsPipeline = GraphicsPipeline(
+                    &m_device,
+                    &m_swapChain,
+                    &m_shader,
+                    **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                    targetDepthFormat,
+                    false,
+                    desiredColorFormat);
+                m_targetTransparentPipeline = GraphicsPipeline(
+                    &m_device,
+                    &m_swapChain,
+                    &m_shader,
+                    **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                    targetDepthFormat,
+                    true,
+                    desiredColorFormat);
+            }
+
             vk::raii::Device* device = m_device.GetDevice();
             const uint64_t timeout = std::numeric_limits<uint64_t>::max();
             const uint32_t frameIndex = m_currentFrame;
@@ -641,7 +704,9 @@ namespace Singularity
 
             if (Scene::Scene* scene = GetRenderScene())
             {
-                const vk::Extent2D extent = m_swapChain.GetExtent();
+                const vk::Extent2D extent = target
+                    ? vk::Extent2D(target->GetWidth(), target->GetHeight())
+                    : m_swapChain.GetExtent();
                 const float aspect = extent.height > 0
                     ? static_cast<float>(extent.width) / static_cast<float>(extent.height)
                     : 1.0f;
@@ -651,10 +716,40 @@ namespace Singularity
                     UpdateSceneUniformBuffers(frameIndex, m_sceneData, extent);
             }
 
-            m_commandBuffers.Record(imageIndex, frameIndex, m_sceneDraws);
+            if (target)
+            {
+                const RenderTargetVulkanHandles handles = target->GetVulkanHandles();
+
+                OffscreenTargetInfo offscreen;
+                offscreen.colorImage = static_cast<vk::Image>(
+                    reinterpret_cast<VkImage>(handles.colorImage));
+                offscreen.colorView = static_cast<vk::ImageView>(
+                    reinterpret_cast<VkImageView>(handles.colorImageView));
+                if (handles.depthImageView)
+                {
+                    offscreen.depthView = static_cast<vk::ImageView>(
+                        reinterpret_cast<VkImageView>(handles.depthImageView));
+                    offscreen.depthImage = static_cast<vk::Image>(
+                        reinterpret_cast<VkImage>(handles.depthImage));
+                }
+                offscreen.extent = vk::Extent2D(handles.width, handles.height);
+                offscreen.colorLayout =
+                    static_cast<vk::ImageLayout>(target->GetVulkanColorLayout());
+                offscreen.opaquePipeline = &m_targetGraphicsPipeline;
+                offscreen.transparentPipeline = &m_targetTransparentPipeline;
+
+                m_commandBuffers.Record(imageIndex, frameIndex, m_sceneDraws, &offscreen);
+                target->SetVulkanColorLayout(
+                    static_cast<uint64_t>(vk::ImageLayout::eShaderReadOnlyOptimal));
+            }
+            else
+            {
+                m_commandBuffers.Record(imageIndex, frameIndex, m_sceneDraws);
+            }
 
             const vk::raii::CommandBuffer& commandBuffer = *m_commandBuffers.GetCommandBuffer(frameIndex);
-            vk::PipelineStageFlags waitDestinationStageMask(vk::PipelineStageFlagBits::eColorAttachmentOutput);
+            vk::PipelineStageFlags waitDestinationStageMask(
+                vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eTransfer);
 
             vk::SubmitInfo submitInfo;
             submitInfo.waitSemaphoreCount = 1;
@@ -696,6 +791,9 @@ namespace Singularity
             if (m_device.GetDevice())
                 m_device.GetDevice()->waitIdle();
 
+            if (m_renderTarget)
+                m_renderTarget->Destroy();
+
             m_sceneDraws.clear();
             m_sceneMaterials.clear();
             m_fallbackSceneMaterial = SceneMaterial();
@@ -706,6 +804,10 @@ namespace Singularity
             m_uniformBuffer = UniformBuffer();
             m_transparentPipeline = GraphicsPipeline();
             m_graphicsPipeline = GraphicsPipeline();
+            m_targetGraphicsPipeline = GraphicsPipeline();
+            m_targetTransparentPipeline = GraphicsPipeline();
+            m_activeColorFormat = vk::Format::eUndefined;
+            m_targetColorFormat = vk::Format::eUndefined;
             m_commandBuffers = CommandBuffer();
             m_texture = Texture();
             m_sampler = Sampler();
