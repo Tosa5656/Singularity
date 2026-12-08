@@ -4,7 +4,9 @@
 
 #include "singularity/components/component.h"
 #include "singularity/components/transform.h"
+#include "singularity/reflection/type_info.h"
 #include "singularity/scene/scene.h"
+#include "singularity/utils/logger.h"
 
 namespace Singularity
 {
@@ -85,6 +87,54 @@ namespace Singularity
                 if (component && component->IsActive())
                     component->FixedUpdate(fixedDeltaTime);
             }
+        }
+
+        Components::Component* GameObject::AddComponent(std::unique_ptr<Components::Component> component)
+        {
+            CallbackScope scope(this);
+            if (m_destroyed || !component)
+                return nullptr;
+
+            if (auto* transform = dynamic_cast<Components::Transform*>(component.get()))
+            {
+                if (m_transform)
+                    return m_transform;
+
+                m_transform = transform;
+            }
+
+            Components::Component* raw = component.get();
+            raw->SetGameObject(this);
+
+            m_components.push_back(std::move(component));
+
+            if (m_awake)
+                raw->NotifyAwake();
+            if (m_started)
+                raw->NotifyStart();
+
+            return raw;
+        }
+
+        Components::Component* GameObject::CreateComponent(Reflection::TypeId typeId)
+        {
+            CallbackScope scope(this);
+            if (m_destroyed)
+                return nullptr;
+
+            const Reflection::TypeInfo* info = Reflection::TypeRegistry::Get().Find(typeId);
+            if (!info || !info->create)
+            {
+                Utils::Logger::LogError("Reflection",
+                    "Cannot create component, unknown or non-creatable type id " + std::to_string(typeId),
+                    Utils::LoggerErrorType::NonCritical);
+                return nullptr;
+            }
+
+            if (typeId == Components::Transform::kTypeId && m_transform)
+                return m_transform;
+
+            return AddComponent(info->create());
         }
 
         void GameObject::SetName(const std::string& name)

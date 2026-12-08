@@ -9,6 +9,8 @@
 #include <singularity/graphics/shader_reference.h>
 #include <singularitylib_export.h>
 
+#include <singularity/reflection/registration.h>
+
 #include "component.h"
 
 namespace Singularity
@@ -54,6 +56,8 @@ namespace Singularity
             void SetRenderQueue(RenderQueue queue);
             uint32_t GetRenderQueue() const;
             bool IsTransparent() const;
+
+            SINGULARITY_DECLARE_COMPONENT(Material, "Singularity.Components.Material")
         private:
             uint32_t m_id = 0;
             glm::vec4 m_color = glm::vec4(1.0f);

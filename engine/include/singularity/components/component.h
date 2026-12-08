@@ -2,11 +2,18 @@
 
 #include <singularitylib_export.h>
 
+#include <singularity/reflection/type_id.h>
+
 namespace Singularity
 {
     namespace Scene
     {
         class GameObject;
+    }
+
+    namespace Reflection
+    {
+        struct TypeInfo;
     }
 
     namespace Components
@@ -17,6 +24,11 @@ namespace Singularity
             Component();
             virtual ~Component();
 
+            static constexpr const char* kTypeName = "Singularity.Components.Component";
+            static constexpr Reflection::TypeId kTypeId = Reflection::HashTypeName(kTypeName);
+            static void RegisterProperties(Reflection::TypeInfo& info);
+
+            [[nodiscard]] virtual Reflection::TypeId GetTypeId() const { return kTypeId; }
             [[nodiscard]] static bool IsAlive(const Component* component);
 
             void Destroy();

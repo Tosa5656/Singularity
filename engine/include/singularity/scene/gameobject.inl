@@ -14,7 +14,6 @@ namespace Singularity
         template<typename T, typename... Args>
         T* GameObject::AddComponent(Args&&... args)
         {
-            CallbackScope scope(this);
             static_assert(std::is_base_of_v<Components::Component, T>, "T must derive from Component");
 
             if (m_destroyed)
@@ -29,23 +28,8 @@ namespace Singularity
             }
 
             auto component = std::make_unique<T>(std::forward<Args>(args)...);
-            component->SetGameObject(this);
 
-            T* raw = component.get();
-
-            if constexpr (std::is_same_v<T, Components::Transform>)
-            {
-                m_transform = raw;
-            }
-
-            m_components.push_back(std::move(component));
-
-            if (m_awake)
-                raw->NotifyAwake();
-            if (m_started)
-                raw->NotifyStart();
-
-            return raw;
+            return static_cast<T*>(AddComponent(std::unique_ptr<Components::Component>(std::move(component))));
         }
 
         template<typename T>

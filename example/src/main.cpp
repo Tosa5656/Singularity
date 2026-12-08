@@ -129,6 +129,32 @@ static int RunApplication()
     window->SetCamera(cameraA);
     window2->SetCamera(cameraB);
 
+    Reflection::TypeRegistry::Get().Dump();
+
+    Utils::Logger::LogInfo("Example", std::string("camera GetTypeId() matches static kTypeId: ") + (cameraA->GetTypeId() == Camera::kTypeId ? "yes" : "no"));
+
+    if (const Reflection::TypeInfo* cameraInfo = Reflection::TypeRegistry::Get().Find(Camera::kTypeId))
+    {
+        if (const Reflection::Property* fovProperty = cameraInfo->FindProperty("fov"))
+        {
+            Reflection::Set(cameraA, *fovProperty, 60.0f);
+            Utils::Logger::LogInfo("Example",
+                "camera fov via reflection: " + std::to_string(cameraA->GetFov()));
+        }
+
+        if (const Reflection::Property* enabledProperty = cameraInfo->FindProperty("enabled"))
+        {
+            Utils::Logger::LogInfo("Example",
+                std::string("inherited property resolved: ") + enabledProperty->name);
+        }
+    }
+
+    GameObject* helperObject = scene.CreateGameObject("Reflection Helper");
+    Components::Component* created = helperObject->CreateComponent(MeshRenderer::kTypeId);
+    Utils::Logger::LogInfo("Example",
+        created ? "created MeshRenderer by TypeId" : "CreateComponent failed");
+    helperObject->CreateComponent(1);
+
     application.Run(scene);
 
     application.Destroy();

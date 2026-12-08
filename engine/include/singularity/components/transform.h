@@ -8,6 +8,8 @@
 
 #include <singularitylib_export.h>
 
+#include <singularity/reflection/registration.h>
+
 #include "component.h"
 
 namespace Singularity
@@ -49,6 +51,8 @@ namespace Singularity
 
             glm::vec3 TransformPoint(const glm::vec3& point) const;
             glm::vec3 InverseTransformPoint(const glm::vec3& point) const;
+
+            SINGULARITY_DECLARE_COMPONENT(Transform, "Singularity.Components.Transform")
         private:
             void SetDirty();
             void UpdateMatrices() const;

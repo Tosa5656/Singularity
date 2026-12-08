@@ -92,5 +92,10 @@ namespace Singularity
         {
             return MeshRegistry().find(id) != MeshRegistry().end();
         }
+
+        SINGULARITY_REGISTER_COMPONENT(Mesh, Component, Reflection::TypeFlags::Hidden)
+        {
+            (void)info;
+        }
     }
 }

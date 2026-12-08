@@ -288,5 +288,20 @@ namespace Singularity
 
             m_isDirty = false;
         }
+
+        SINGULARITY_REGISTER_COMPONENT(Transform, Component, Reflection::TypeFlags::Singleton)
+        {
+            using namespace Reflection;
+
+            SINGULARITY_PROPERTY(Transform, m_localPosition, "localPosition", Vec3,
+                DisplayName("Local Position"),
+                Tooltip("Position relative to the parent transform"));
+            SINGULARITY_PROPERTY(Transform, m_localRotation, "localRotation", Quat,
+                DisplayName("Local Rotation"),
+                Tooltip("Orientation relative to the parent transform"));
+            SINGULARITY_PROPERTY(Transform, m_localScale, "localScale", Vec3,
+                DisplayName("Local Scale"),
+                Tooltip("Scale factors relative to the parent transform"));
+        }
     }
 }

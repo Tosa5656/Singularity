@@ -2,6 +2,7 @@
 
 #include <unordered_set>
 
+#include <singularity/reflection/registration.h>
 #include <singularity/scene/gameobject.h>
 #include <singularity/components/transform.h>
 
@@ -31,6 +32,15 @@ namespace Singularity
         bool Component::IsAlive(const Component* component)
         {
             return component && AliveComponents().find(component) != AliveComponents().end();
+        }
+
+        SINGULARITY_REGISTER_ROOT_COMPONENT(Component, Reflection::TypeFlags::Abstract)
+        {
+            using namespace Reflection;
+
+            SINGULARITY_PROPERTY(Component, m_enabled, "enabled", Bool,
+                DisplayName("Enabled"),
+                Tooltip("Component receives updates and takes part in rendering"));
         }
 
         void Component::Destroy()

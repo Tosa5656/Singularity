@@ -8,6 +8,8 @@
 
 #include <singularitylib_export.h>
 
+#include <singularity/reflection/type_id.h>
+
 namespace Singularity
 {
     namespace Components
@@ -36,6 +38,9 @@ namespace Singularity
 
             template<typename T, typename... Args>
             T* AddComponent(Args&&... args);
+
+            Components::Component* AddComponent(std::unique_ptr<Components::Component> component);
+            Components::Component* CreateComponent(Reflection::TypeId typeId);
 
             template<typename T>
             bool RemoveComponent();

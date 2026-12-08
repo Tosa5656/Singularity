@@ -153,5 +153,20 @@ namespace Singularity
 
             return glm::perspective(glm::radians(safeFov), safeAspect, safeNear, safeFar);
         }
+
+        SINGULARITY_REGISTER_COMPONENT(Camera, Component, Reflection::TypeFlags::None)
+        {
+            using namespace Reflection;
+
+            SINGULARITY_PROPERTY(Camera, m_fov, "fov", Float,
+                DisplayName("Field of View"), Range(kMinFov, kMaxFov, 0.5),
+                Tooltip("Vertical field of view in degrees"));
+            SINGULARITY_PROPERTY(Camera, m_near, "near", Float,
+                DisplayName("Near Plane"), Range(kMinNearPlane, 10.0),
+                Tooltip("Distance to the near clipping plane"));
+            SINGULARITY_PROPERTY(Camera, m_far, "far", Float,
+                DisplayName("Far Plane"), Range(kMinNearPlane, 100000.0),
+                Tooltip("Distance to the far clipping plane"));
+        }
     }
 }

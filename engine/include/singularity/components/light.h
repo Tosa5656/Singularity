@@ -5,6 +5,8 @@
 #include <singularity/graphics/light.h>
 #include <singularitylib_export.h>
 
+#include <singularity/reflection/registration.h>
+
 #include "component.h"
 
 namespace Singularity
@@ -39,6 +41,8 @@ namespace Singularity
             float GetCosOuterCutoff() const;
 
             LightData GetLightData() const;
+
+            SINGULARITY_DECLARE_COMPONENT(Light, "Singularity.Components.Light")
         private:
             LightType m_type = LightType::Point;
             glm::vec3 m_color = glm::vec3(1.0f);

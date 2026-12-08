@@ -26,6 +26,11 @@
 #include "components/mesh.h"
 #include "components/meshrenderer.h"
 
+#include "reflection/type_id.h"
+#include "reflection/property.h"
+#include "reflection/type_info.h"
+#include "reflection/registration.h"
+
 #include "utils/input.h"
 #include "utils/resources.h"
 

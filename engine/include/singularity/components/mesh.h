@@ -7,6 +7,8 @@
 #include <singularity/graphics/vertices.h>
 #include <singularitylib_export.h>
 
+#include <singularity/reflection/registration.h>
+
 #include "component.h"
 
 namespace Singularity
@@ -34,6 +36,8 @@ namespace Singularity
 
             static Mesh* FindById(uint32_t id);
             static bool IsAlive(uint32_t id);
+
+            SINGULARITY_DECLARE_COMPONENT(Mesh, "Singularity.Components.Mesh")
         private:
             std::vector<Vertex> m_vertices;
             std::vector<uint32_t> m_indices;

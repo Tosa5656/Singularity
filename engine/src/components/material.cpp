@@ -126,5 +126,29 @@ namespace Singularity
         {
             return IsTransparentQueue(m_renderQueue);
         }
+
+        SINGULARITY_REGISTER_COMPONENT(Material, Component, Reflection::TypeFlags::None)
+        {
+            using namespace Reflection;
+
+            SINGULARITY_PROPERTY(Material, m_color, "color", Vec4,
+                DisplayName("Color"), ColorFlag(),
+                Tooltip("Base RGBA diffuse tint color"));
+            SINGULARITY_PROPERTY(Material, m_texturePath, "texturePath", String,
+                DisplayName("Texture"), AssetPathFlag(), AssetType("Texture"),
+                Tooltip("Path to the diffuse texture asset"));
+            SINGULARITY_PROPERTY(Material, m_ambient, "ambient", Vec3,
+                DisplayName("Ambient"),
+                Tooltip("Ambient light reflectance factor"));
+            SINGULARITY_PROPERTY(Material, m_specular, "specular", Vec3,
+                DisplayName("Specular"),
+                Tooltip("Specular highlight color and intensity"));
+            SINGULARITY_PROPERTY(Material, m_shininess, "shininess", Float,
+                DisplayName("Shininess"), Range(1.0, 1024.0),
+                Tooltip("Specular exponent controlling highlight sharpness"));
+            SINGULARITY_PROPERTY(Material, m_renderQueue, "renderQueue", UInt32,
+                DisplayName("Render Queue"), Range(0.0, 5000.0),
+                Tooltip("Background 1000, Geometry 2000, AlphaTest 2450, Transparent 3000, Overlay 4000"));
+        }
     }
 }

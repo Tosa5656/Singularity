@@ -24,8 +24,7 @@ public:
 
         if (m_logTimer >= 1.0f)
         {
-            Utils::Logger::LogInfo("Example",
-                "fixed steps/s: " + std::to_string(m_steps));
+            Utils::Logger::LogInfo("Example", "fixed steps/s: " + std::to_string(m_steps));
             m_logTimer = 0.0f;
             m_steps = 0;
         }

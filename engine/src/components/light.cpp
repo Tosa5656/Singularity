@@ -141,5 +141,37 @@ namespace Singularity
 
             return data;
         }
+
+        namespace
+        {
+            constexpr const char* kLightTypeNames[] = { "Directional", "Point", "Spot" };
+        }
+
+        SINGULARITY_REGISTER_COMPONENT(Light, Component, Reflection::TypeFlags::None)
+        {
+            using namespace Reflection;
+
+            SINGULARITY_PROPERTY(Light, m_type, "type", Enum,
+                DisplayName("Type"), EnumNames(kLightTypeNames),
+                Tooltip("Type of the light source"));
+            SINGULARITY_PROPERTY(Light, m_color, "color", Vec3,
+                DisplayName("Color"), ColorFlag(),
+                Tooltip("RGB color of the emitted light"));
+            SINGULARITY_PROPERTY(Light, m_intensity, "intensity", Float,
+                DisplayName("Intensity"), Range(0.0, 100.0, 0.05),
+                Tooltip("Brightness multiplier of the light source"));
+            SINGULARITY_PROPERTY(Light, m_ambient, "ambient", Vec3,
+                DisplayName("Ambient"),
+                Tooltip("Ambient light contribution color"));
+            SINGULARITY_PROPERTY(Light, m_attenuation, "attenuation", Vec3,
+                DisplayName("Attenuation"),
+                Tooltip("Constant, linear and quadratic attenuation factors"));
+            SINGULARITY_PROPERTY(Light, m_cosInnerCutoff, "cosInnerCutoff", Float,
+                DisplayName("Inner Cutoff"), Range(0.0, 1.0),
+                Tooltip("Cosine of the inner spot cone angle"));
+            SINGULARITY_PROPERTY(Light, m_cosOuterCutoff, "cosOuterCutoff", Float,
+                DisplayName("Outer Cutoff"), Range(0.0, 1.0),
+                Tooltip("Cosine of the outer spot cone angle"));
+        }
     }
 }

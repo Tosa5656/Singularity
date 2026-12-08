@@ -32,5 +32,15 @@ namespace Singularity
         {
             return m_isRendering;
         }
+
+        SINGULARITY_REGISTER_COMPONENT(MeshRenderer, Component, Reflection::TypeFlags::None)
+        {
+            using namespace Reflection;
+
+            SINGULARITY_PROPERTY(MeshRenderer, m_meshId, "mesh", Asset,
+                DisplayName("Mesh"), AssetType("Mesh"));
+            SINGULARITY_PROPERTY(MeshRenderer, m_isRendering, "rendering", Bool,
+                DisplayName("Rendering"));
+        }
     }
 }

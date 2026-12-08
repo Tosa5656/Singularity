@@ -4,6 +4,8 @@
 
 #include <singularitylib_export.h>
 
+#include <singularity/reflection/registration.h>
+
 #include "component.h"
 #include "mesh.h"
 
@@ -23,6 +25,8 @@ namespace Singularity
 
             void SetRendering(bool rendering);
             bool IsRendering() const;
+
+            SINGULARITY_DECLARE_COMPONENT(MeshRenderer, "Singularity.Components.MeshRenderer")
         private:
             uint32_t m_meshId = 0;
             bool m_isRendering = true;

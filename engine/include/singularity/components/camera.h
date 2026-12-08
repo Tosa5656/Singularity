@@ -4,6 +4,8 @@
 
 #include <singularitylib_export.h>
 
+#include <singularity/reflection/registration.h>
+
 #include "component.h"
 
 namespace Singularity
@@ -37,6 +39,8 @@ namespace Singularity
 
             glm::mat4 GetViewMatrix() const;
             glm::mat4 GetProjectionMatrix(float aspect) const;
+
+            SINGULARITY_DECLARE_COMPONENT(Camera, "Singularity.Components.Camera")
         private:
             Transform* GetTransform() const;
             void ApplyDirection(const glm::vec3& direction);
