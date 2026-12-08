@@ -4,7 +4,7 @@
 #error "Vulkan not enabled in CMake!"
 #endif
 
-#include "singularity/singularity_info.h"
+#include "singularity_info.h"
 #include <vulkan/vulkan_raii.hpp>
 #include <singularitylib_export.h>
 

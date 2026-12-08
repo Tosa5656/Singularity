@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SingularityLib VERSION 0.2.1 LANGUAGES C CXX)
+project(SingularityLib VERSION 0.3.0 LANGUAGES C CXX)
+
+configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/singularity_info.h.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/include/singularity_info.h"
+)
 
 option(SINGULARITY_ENABLE_OPENGL "Enable OpenGL backend" ON)
 option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
@@ -50,11 +55,12 @@ singularity_enable_warnings(SingularityLib)
 
 generate_export_header(SingularityLib
     EXPORT_MACRO_NAME SINGULARITY_EXPORT
+    EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/include/singularitylib_export.h"
 )
 
 target_include_directories(SingularityLib PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
-    ${CMAKE_CURRENT_BINARY_DIR}
+    ${CMAKE_CURRENT_BINARY_DIR}/include
 )
 
 set_target_properties(SingularityLib PROPERTIES

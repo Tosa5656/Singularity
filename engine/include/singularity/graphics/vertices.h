@@ -1,6 +1,6 @@
 #pragma once
 
-#include "singularity/singularity_info.h"
+#include <singularity_info.h>
 #include <singularitylib_export.h>
 #include <glm/glm.hpp>
 #include <array>
