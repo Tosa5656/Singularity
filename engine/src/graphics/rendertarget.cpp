@@ -410,4 +410,20 @@ namespace Singularity
 #endif
         return nullptr;
     }
+
+    uint64_t RenderTarget::GetTextureHandle() const
+    {
+        if (!m_impl)
+            return 0;
+
+#ifdef SINGULARITY_ENABLE_OPENGL
+        if (m_impl->created && m_impl->backend == RenderTargetBackend::OpenGl && m_impl->openGl)
+            return m_impl->openGl->GetTextureHandle();
+#endif
+#ifdef SINGULARITY_ENABLE_VULKAN
+        if (m_impl->created && m_impl->backend == RenderTargetBackend::Vulkan && m_impl->vulkan)
+            return m_impl->vulkan->GetTextureHandle();
+#endif
+        return 0;
+    }
 }

@@ -192,5 +192,10 @@ namespace Singularity
         {
             return reinterpret_cast<void*>(static_cast<uintptr_t>(m_colorTexture.GetTexture()));
         }
+
+        uint64_t RenderTarget::GetTextureHandle() const noexcept
+        {
+            return static_cast<uint64_t>(m_colorTexture.GetTexture());
+        }
     }
 }

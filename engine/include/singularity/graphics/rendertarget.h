@@ -63,6 +63,7 @@ namespace Singularity
         [[nodiscard]] bool IsValid() const noexcept;
 
         [[nodiscard]] void* GetTextureId() const;
+        [[nodiscard]] uint64_t GetTextureHandle() const;
 
         [[nodiscard]] bool EnsureOpenGLCreated();
         [[nodiscard]] bool EnsureVulkanCreated(const RenderTargetVulkanContext& context);

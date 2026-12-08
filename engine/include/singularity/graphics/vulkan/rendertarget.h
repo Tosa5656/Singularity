@@ -59,6 +59,7 @@ namespace Singularity
             [[nodiscard]] void* GetDepthImageHandle() const noexcept;
             [[nodiscard]] void* GetDepthImageViewHandle() const noexcept;
             [[nodiscard]] void* GetTextureId() const noexcept;
+            [[nodiscard]] uint64_t GetTextureHandle() const noexcept;
             [[nodiscard]] bool IsValid() const noexcept { return m_colorTexture.IsValid(); }
 
         private:

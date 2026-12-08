@@ -42,6 +42,7 @@ namespace Singularity
             [[nodiscard]] uint32_t GetHeight() const noexcept { return m_height; }
             [[nodiscard]] bool IsValid() const noexcept { return m_fbo != 0; }
             [[nodiscard]] void* GetTextureId() const noexcept;
+            [[nodiscard]] uint64_t GetTextureHandle() const noexcept;
 
         private:
             GLuint m_fbo = 0;

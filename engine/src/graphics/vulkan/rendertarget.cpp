@@ -248,5 +248,10 @@ namespace Singularity
         {
             return GetColorImageViewHandle();
         }
+
+        uint64_t RenderTarget::GetTextureHandle() const noexcept
+        {
+            return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(static_cast<VkImageView>(**m_colorTexture.GetImageView())));
+        }
     }
 }
