@@ -25,7 +25,7 @@ public:
         if (!m_resized && m_elapsed >= 2.0f)
         {
             m_resized = true;
-            ResizeTargets(640, 360, 640, 360, "half size");
+            ResizeTargets(1280, 720, 1280, 720, "original size");
         }
         else if (m_resized && !m_restored && m_elapsed >= 5.0f)
         {
