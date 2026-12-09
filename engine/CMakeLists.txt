@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SingularityLib VERSION 0.3.5 LANGUAGES C CXX)
+project(SingularityLib VERSION 0.4.0 LANGUAGES C CXX)
 
 configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/include/singularity_info.h.in"
@@ -32,7 +32,8 @@ set(LIBRARY_SOURCES src/graphics/window.cpp
         src/core/engine_loop.cpp
         src/core/application.cpp
         src/core/id.cpp
-        src/reflection/type_registry.cpp)
+        src/reflection/type_registry.cpp
+        src/debug/debug.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/shaders.cpp
         src/graphics/opengl/buffer.cpp
@@ -113,12 +114,44 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(json)
 
+FetchContent_Declare(
+        imgui
+        GIT_REPOSITORY https://github.com/ocornut/imgui.git
+        GIT_TAG        docking
+        GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(imgui)
+
+add_library(imgui STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_demo.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
+)
+
+if(WIN32)
+    target_compile_definitions(imgui PRIVATE "IMGUI_API=__declspec(dllexport)")
+    target_compile_definitions(SingularityLib PRIVATE "IMGUI_API=__declspec(dllexport)")
+endif()
+
+target_include_directories(imgui PUBLIC
+        ${imgui_SOURCE_DIR}
+        ${imgui_SOURCE_DIR}/backends
+)
+
+target_link_libraries(imgui PUBLIC SDL3::SDL3)
+
 if(SINGULARITY_ENABLE_OPENGL)
     message("OpenGL enabled to compile")
     target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_OPENGL)
     glad_add_library(glad_gl_46 STATIC REPRODUCIBLE LOADER API gl:core=4.6)
     target_sources(SingularityLib PRIVATE ${LIBRARY_OPENGL_SOURCES})
     target_link_libraries(SingularityLib PUBLIC glad_gl_46)
+
+    target_sources(imgui PRIVATE ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
+    target_link_libraries(imgui PUBLIC glad_gl_46)
 else()
     message("OpenGL disabled to compile")
 endif()
@@ -155,8 +188,12 @@ if(SINGULARITY_ENABLE_VULKAN)
     target_sources(SingularityLib PRIVATE ${LIBRARY_VULKAN_SOURCES})
 
     target_link_libraries(SingularityLib PUBLIC volk GPUOpen::VulkanMemoryAllocator Vulkan::Headers)
+
+    target_sources(imgui PRIVATE ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
+    target_compile_definitions(imgui PUBLIC IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
+    target_link_libraries(imgui PUBLIC volk Vulkan::Headers)
 else()
     message("Vulkan disabled to compile")
 endif()
 
-target_link_libraries(SingularityLib PUBLIC SDL3::SDL3 glm::glm nlohmann_json::nlohmann_json)
+target_link_libraries(SingularityLib PUBLIC SDL3::SDL3 glm::glm nlohmann_json::nlohmann_json imgui)

@@ -41,6 +41,11 @@ namespace Singularity
             void Init(ApplicationProperties* application_properties, Window* window) override;
             void Draw() override;
             void Destroy() override;
+
+            bool InitDebug(Debug& debug) override;
+            void ShutdownDebug(Debug& debug) override;
+            void NewDebugFrame(Debug& debug) override;
+
         private:
             struct SceneMesh
             {

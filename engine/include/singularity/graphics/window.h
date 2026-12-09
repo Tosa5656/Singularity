@@ -47,6 +47,7 @@ namespace Singularity
     };
 
     class SdlVideoLifetime;
+    class Debug;
 
     class SINGULARITY_EXPORT Window
     {
@@ -87,6 +88,8 @@ namespace Singularity
         [[nodiscard]] const Input::InputManager* GetInputManager() const { return &m_input; }
 
         [[nodiscard]] RenderPipeline* GetPipeline() const { return m_pipeline.get(); }
+        void SetDebug(Debug* debug) { m_debug = debug; }
+        [[nodiscard]] Debug* GetDebug() const { return m_debug; }
         void SetScene(Scene::Scene* scene) const { if (m_pipeline) m_pipeline->SetScene(scene); }
         [[nodiscard]] Scene::Scene* GetScene() const { return m_pipeline ? m_pipeline->GetScene() : nullptr; }
         void SetCamera(Components::Camera* camera) const { if (m_pipeline) m_pipeline->SetCamera(camera); }
@@ -105,6 +108,7 @@ namespace Singularity
         ApplicationProperties* m_applicationProperties = nullptr;
         void* m_backendContext = nullptr;
         std::unique_ptr<RenderPipeline> m_pipeline;
+        Debug* m_debug = nullptr;
         EventCallbackFunction m_eventCallback;
         Input::InputManager m_input;
     };

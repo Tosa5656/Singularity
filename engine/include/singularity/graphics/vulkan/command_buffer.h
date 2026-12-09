@@ -16,6 +16,7 @@
 #include "indices.h"
 
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 namespace Singularity
@@ -23,6 +24,8 @@ namespace Singularity
     namespace Vulkan
     {
         class UniformDescriptorSet;
+
+        using OverlayCallback = std::function<void(vk::CommandBuffer)>;
 
         struct SINGULARITY_EXPORT MeshDrawCommand
         {
@@ -81,19 +84,26 @@ namespace Singularity
             void Record(uint32_t imageIndex,
                         uint32_t frameIndex,
                         const std::vector<MeshDrawCommand>& draws,
-                        const OffscreenTargetInfo* offscreen = nullptr);
+                        const OffscreenTargetInfo* offscreen = nullptr,
+                        const OverlayCallback& overlay = {});
         private:
 
             void RecordSwapChain(vk::raii::CommandBuffer& commandBuffer,
                                  uint32_t imageIndex,
                                  uint32_t frameIndex,
                                  const DepthBuffer& depthBuffer,
-                                 const std::vector<MeshDrawCommand>& draws);
+                                 const std::vector<MeshDrawCommand>& draws,
+                                 const OverlayCallback& overlay);
             void RecordOffscreen(vk::raii::CommandBuffer& commandBuffer,
                                  uint32_t imageIndex,
                                  uint32_t frameIndex,
                                  const OffscreenTargetInfo& target,
-                                 const std::vector<MeshDrawCommand>& draws);
+                                 const std::vector<MeshDrawCommand>& draws,
+                                 const OverlayCallback& overlay);
+            void RecordOverlay(vk::raii::CommandBuffer& commandBuffer,
+                               uint32_t imageIndex,
+                               const OverlayCallback& overlay,
+                               bool fromTransfer);
             void RecordDraws(vk::raii::CommandBuffer& commandBuffer,
                              uint32_t frameIndex,
                              const std::vector<MeshDrawCommand>& draws,

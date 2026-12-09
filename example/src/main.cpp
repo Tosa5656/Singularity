@@ -1,9 +1,12 @@
 #include <singularity/singularity.h>
 #include <singularity/utils/logger.h>
 
+#include <imgui.h>
+
 #include <cmath>
 #include <exception>
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 #include <app.h>
@@ -21,6 +24,45 @@ SINGULARITY_REGISTER_COMPONENT(Rotator, Singularity::Components::Component, Sing
 
     SINGULARITY_PROPERTY(Rotator, m_degreesPerSecond, "degreesPerSecond", Float,
         DisplayName("Degrees Per Second"));
+}
+
+static void DrawRenderTargetUi(Debug& debug)
+{
+    Window* window = debug.GetWindow();
+    debug.ShowDemoWindow();
+
+    ImGui::SetNextWindowSize(ImVec2(440.0f, 320.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Render Target"))
+    {
+        ImGui::End();
+        return;
+    }
+
+    RenderTarget* target = debug.GetRenderTarget();
+    if (!target || target->GetWidth() == 0 || target->GetHeight() == 0)
+    {
+        ImGui::TextUnformatted("No render target attached.");
+        ImGui::End();
+        return;
+    }
+
+    ImGui::Text("%ux%u", target->GetWidth(), target->GetHeight());
+
+    const std::optional<Debug::TextureView> texture = debug.GetTexture(*target);
+    if (!texture)
+    {
+        ImGui::TextUnformatted("Texture is not ready yet.");
+        ImGui::End();
+        return;
+    }
+
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float height = width * static_cast<float>(target->GetHeight()) / static_cast<float>(target->GetWidth());
+    const ImVec2 uv0 = texture->flipVertically ? ImVec2(0.0f, 1.0f) : ImVec2(0.0f, 0.0f);
+    const ImVec2 uv1 = texture->flipVertically ? ImVec2(1.0f, 0.0f) : ImVec2(1.0f, 1.0f);
+    ImGui::Image(static_cast<ImTextureID>(texture->id), ImVec2(width, height), uv0, uv1);
+
+    ImGui::End();
 }
 
 static int RunApplication()
@@ -69,12 +111,26 @@ static int RunApplication()
     window->SetRenderTarget(&openGlRenderTarget);
     window2->SetRenderTarget(&vulkanRenderTarget);
 
+    Debug openGlDebug;
+    Debug vulkanDebug;
+
+    const Result<void> openGlDebugInit = openGlDebug.Init(*window);
+    if (openGlDebugInit)
+        openGlDebug.SetUiCallback(DrawRenderTargetUi);
+    else
+        Utils::Logger::LogError("ImGui", openGlDebugInit.GetError().GetMessage(), Utils::LoggerErrorType::NonCritical);
+
+    const Result<void> vulkanDebugInit = vulkanDebug.Init(*window2);
+    if (vulkanDebugInit)
+        vulkanDebug.SetUiCallback(DrawRenderTargetUi);
+    else
+        Utils::Logger::LogError("ImGui", vulkanDebugInit.GetError().GetMessage(), Utils::LoggerErrorType::NonCritical);
+
     Utils::Logger::LogInfo(
         "Example",
         "render targets attached: OpenGL " + std::to_string(openGlRenderTarget.GetWidth()) + "x" +
             std::to_string(openGlRenderTarget.GetHeight()) + ", Vulkan " +
-            std::to_string(vulkanRenderTarget.GetWidth()) + "x" + std::to_string(vulkanRenderTarget.GetHeight()) +
-            " (on-screen display of the targets arrives with ImGui in 0.4.0)");
+            std::to_string(vulkanRenderTarget.GetWidth()) + "x" + std::to_string(vulkanRenderTarget.GetHeight()));
 
     Singularity::Scene::Scene scene("Example Scene");
     const std::string scenePath = "scene.scene";
@@ -293,6 +349,9 @@ static int RunApplication()
         "render target resize scheduled: half size at 2s, original size at 5s");
 
     application.Run(scene);
+
+    openGlDebug.Shutdown();
+    vulkanDebug.Shutdown();
 
     application.Destroy();
 

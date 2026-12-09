@@ -1,9 +1,13 @@
 #include "singularity/graphics/opengl/opengl.h"
 #include "singularity/graphics/window.h"
 #include "singularity/graphics/vertices.h"
+#include "singularity/debug/debug.h"
 #include "singularity/utils/resources.h"
 #include "singularity/utils/logger.h"
 #include <SDL3/SDL.h>
+#include <imgui.h>
+#include <imgui_impl_opengl3.h>
+#include <imgui_impl_sdl3.h>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -108,6 +112,49 @@ namespace Singularity
             });
         }
 
+        bool OpenGLRenderPipeline::InitDebug(Debug& debug)
+        {
+            if (!m_context || !m_window)
+                return false;
+
+            SDL_Window* sdlWindow = static_cast<SDL_Window*>(m_window->GetBackendHandle());
+            if (!SDL_GL_MakeCurrent(sdlWindow, static_cast<SDL_GLContext>(m_context)))
+                return false;
+
+            if (!ImGui_ImplSDL3_InitForOpenGL(sdlWindow, m_context))
+                return false;
+
+            if (!ImGui_ImplOpenGL3_Init("#version 460"))
+            {
+                ImGui_ImplSDL3_Shutdown();
+                return false;
+            }
+
+            m_debug = &debug;
+            return true;
+        }
+
+        void OpenGLRenderPipeline::ShutdownDebug(Debug& debug)
+        {
+            (void)debug;
+
+            if (m_context && m_window)
+            {
+                SDL_Window* sdlWindow = static_cast<SDL_Window*>(m_window->GetBackendHandle());
+                SDL_GL_MakeCurrent(sdlWindow, static_cast<SDL_GLContext>(m_context));
+            }
+
+            ImGui_ImplOpenGL3_Shutdown();
+            ImGui_ImplSDL3_Shutdown();
+            m_debug = nullptr;
+        }
+
+        void OpenGLRenderPipeline::NewDebugFrame(Debug& debug)
+        {
+            (void)debug;
+            ImGui_ImplOpenGL3_NewFrame();
+        }
+
         void OpenGLRenderPipeline::Draw()
         {
             if (!m_context || !m_window)
@@ -150,6 +197,9 @@ namespace Singularity
                 ? static_cast<float>(renderWidth) / static_cast<float>(renderHeight)
                 : 1.0f;
 
+            if (m_debug)
+                m_debug->Frame();
+
             Scene::Scene* scene = GetRenderScene();
             if (scene)
             {
@@ -169,6 +219,9 @@ namespace Singularity
                 if (drawableWidth > 0 && drawableHeight > 0)
                     glViewport(0, 0, drawableWidth, drawableHeight);
             }
+
+            if (m_debug)
+                m_debug->RenderOpenGL();
 
             SDL_GL_SwapWindow(sdlWindow);
         }

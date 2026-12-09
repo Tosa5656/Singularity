@@ -56,7 +56,8 @@ namespace Singularity
         void CommandBuffer::Record(uint32_t imageIndex,
                                    uint32_t frameIndex,
                                    const std::vector<MeshDrawCommand>& draws,
-                                   const OffscreenTargetInfo* offscreen)
+                                   const OffscreenTargetInfo* offscreen,
+                                   const OverlayCallback& overlay)
         {
             vk::raii::CommandBuffer& commandBuffer = m_commandBuffers.at(frameIndex);
             const vk::CommandBuffer commandBufferHandle = commandBuffer;
@@ -77,9 +78,9 @@ namespace Singularity
             commandBuffer.begin(beginInfo);
 
             if (offscreen)
-                RecordOffscreen(commandBuffer, imageIndex, frameIndex, *offscreen, draws);
+                RecordOffscreen(commandBuffer, imageIndex, frameIndex, *offscreen, draws, overlay);
             else
-                RecordSwapChain(commandBuffer, imageIndex, frameIndex, depthBuffer, draws);
+                RecordSwapChain(commandBuffer, imageIndex, frameIndex, depthBuffer, draws, overlay);
 
             commandBuffer.end();
         }
@@ -88,7 +89,8 @@ namespace Singularity
                                             uint32_t imageIndex,
                                             uint32_t frameIndex,
                                             const DepthBuffer& depthBuffer,
-                                            const std::vector<MeshDrawCommand>& draws)
+                                            const std::vector<MeshDrawCommand>& draws,
+                                            const OverlayCallback& overlay)
         {
             TransitionImageLayout(
                 commandBuffer,
@@ -155,6 +157,9 @@ namespace Singularity
             RecordDraws(commandBuffer, frameIndex, draws, m_pipeline, m_transparentPipeline);
             commandBuffer.endRendering();
 
+            if (overlay)
+                RecordOverlay(commandBuffer, imageIndex, overlay, false);
+
             TransitionImageLayout(
                 commandBuffer,
                 imageIndex,
@@ -170,7 +175,8 @@ namespace Singularity
                                             uint32_t imageIndex,
                                             uint32_t frameIndex,
                                             const OffscreenTargetInfo& target,
-                                            const std::vector<MeshDrawCommand>& draws)
+                                            const std::vector<MeshDrawCommand>& draws,
+                                            const OverlayCallback& overlay)
         {
             if (!target.colorImage || !target.colorView ||
                 !target.opaquePipeline || !target.opaquePipeline->IsValid() ||
@@ -315,15 +321,84 @@ namespace Singularity
                 vk::AccessFlagBits2::eTransferRead, vk::AccessFlagBits2::eShaderRead,
                 vk::PipelineStageFlagBits2::eTransfer, vk::PipelineStageFlagBits2::eFragmentShader);
 
-            TransitionImageLayout(
-                commandBuffer,
-                imageIndex,
-                vk::ImageLayout::eTransferDstOptimal,
-                vk::ImageLayout::ePresentSrcKHR,
-                vk::AccessFlagBits2::eTransferWrite,
-                {},
-                vk::PipelineStageFlagBits2::eTransfer,
-                vk::PipelineStageFlagBits2::eBottomOfPipe);
+            if (overlay)
+            {
+                RecordOverlay(commandBuffer, imageIndex, overlay, true);
+
+                TransitionImageLayout(
+                    commandBuffer,
+                    imageIndex,
+                    vk::ImageLayout::eColorAttachmentOptimal,
+                    vk::ImageLayout::ePresentSrcKHR,
+                    vk::AccessFlagBits2::eColorAttachmentWrite,
+                    {},
+                    vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                    vk::PipelineStageFlagBits2::eBottomOfPipe);
+            }
+            else
+            {
+                TransitionImageLayout(
+                    commandBuffer,
+                    imageIndex,
+                    vk::ImageLayout::eTransferDstOptimal,
+                    vk::ImageLayout::ePresentSrcKHR,
+                    vk::AccessFlagBits2::eTransferWrite,
+                    {},
+                    vk::PipelineStageFlagBits2::eTransfer,
+                    vk::PipelineStageFlagBits2::eBottomOfPipe);
+            }
+        }
+
+        void CommandBuffer::RecordOverlay(vk::raii::CommandBuffer& commandBuffer,
+                                          uint32_t imageIndex,
+                                          const OverlayCallback& overlay,
+                                          bool fromTransfer)
+        {
+            if (fromTransfer)
+            {
+                TransitionImageLayout(
+                    commandBuffer,
+                    imageIndex,
+                    vk::ImageLayout::eTransferDstOptimal,
+                    vk::ImageLayout::eColorAttachmentOptimal,
+                    vk::AccessFlagBits2::eTransferWrite,
+                    vk::AccessFlagBits2::eColorAttachmentRead |
+                        vk::AccessFlagBits2::eColorAttachmentWrite,
+                    vk::PipelineStageFlagBits2::eTransfer,
+                    vk::PipelineStageFlagBits2::eColorAttachmentOutput);
+            }
+            else
+            {
+                TransitionImageLayout(
+                    commandBuffer,
+                    imageIndex,
+                    vk::ImageLayout::eColorAttachmentOptimal,
+                    vk::ImageLayout::eColorAttachmentOptimal,
+                    vk::AccessFlagBits2::eColorAttachmentWrite,
+                    vk::AccessFlagBits2::eColorAttachmentRead |
+                        vk::AccessFlagBits2::eColorAttachmentWrite,
+                    vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                    vk::PipelineStageFlagBits2::eColorAttachmentOutput);
+            }
+
+            const vk::Extent2D extent = m_swapChain->GetExtent();
+
+            vk::RenderingAttachmentInfo attachmentInfo;
+            attachmentInfo.imageView = static_cast<vk::ImageView>(m_swapChain->GetImageViews()[imageIndex]);
+            attachmentInfo.imageLayout = vk::ImageLayout::eColorAttachmentOptimal;
+            attachmentInfo.loadOp = vk::AttachmentLoadOp::eLoad;
+            attachmentInfo.storeOp = vk::AttachmentStoreOp::eStore;
+
+            vk::RenderingInfo renderingInfo;
+            renderingInfo.renderArea.offset = vk::Offset2D(0, 0);
+            renderingInfo.renderArea.extent = extent;
+            renderingInfo.layerCount = 1;
+            renderingInfo.colorAttachmentCount = 1;
+            renderingInfo.pColorAttachments = &attachmentInfo;
+
+            commandBuffer.beginRendering(renderingInfo);
+            overlay(static_cast<vk::CommandBuffer>(commandBuffer));
+            commandBuffer.endRendering();
         }
 
         void CommandBuffer::RecordDraws(vk::raii::CommandBuffer& commandBuffer,

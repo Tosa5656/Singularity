@@ -7,6 +7,10 @@ set(GAME_SOURCES src/main.cpp)
 add_executable(ExampleGame ${GAME_SOURCES})
 singularity_enable_warnings(ExampleGame)
 
+if(WIN32)
+    target_compile_definitions(ExampleGame PRIVATE "IMGUI_API=__declspec(dllimport)")
+endif()
+
 include_directories(include/)
 target_link_libraries(ExampleGame PUBLIC SingularityLib)
 

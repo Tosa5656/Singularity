@@ -1,12 +1,18 @@
 #include "singularity/graphics/vulkan/vulkan.h"
 #include "singularity/core/application.h"
 #include "singularity/graphics/window.h"
+#include "singularity/debug/debug.h"
 #include "singularity/utils/resources.h"
 #include "singularity/utils/logger.h"
+
+#include <imgui.h>
+#include <imgui_impl_sdl3.h>
+#include <imgui_impl_vulkan.h>
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -137,6 +143,89 @@ namespace Singularity
             m_syncObjects = SyncObjects(&m_device, m_swapChain.GetImageCount());
             m_activeColorFormat = m_swapChain.GetSurfaceFormat().format;
             m_currentFrame = 0;
+        }
+
+        bool VulkanRenderPipeline::InitDebug(Debug& debug)
+        {
+            if (!m_instance || !m_device.GetDevice() || !m_swapChain.GetSwapChain() || !m_window)
+                return false;
+
+            SDL_Window* sdlWindow = static_cast<SDL_Window*>(m_window->GetBackendHandle());
+            if (!ImGui_ImplSDL3_InitForVulkan(sdlWindow))
+                return false;
+
+            const vk::raii::Instance& instance = *m_instance->GetInstance();
+            const VkInstance rawInstance = static_cast<VkInstance>(*instance);
+            const VkPhysicalDevice rawPhysicalDevice = static_cast<VkPhysicalDevice>(**m_physicalDevice.GetDevice());
+            const VkDevice rawDevice = static_cast<VkDevice>(**m_device.GetDevice());
+            const VkQueue rawQueue = static_cast<VkQueue>(**m_device.GetGraphicsQueue());
+
+            struct LoaderContext
+            {
+                VkInstance instance = VK_NULL_HANDLE;
+            };
+
+            const LoaderContext loader{ rawInstance };
+            const bool loaded = ImGui_ImplVulkan_LoadFunctions(
+                VK_API_VERSION_1_3,
+                [](const char* functionName, void* userData) -> PFN_vkVoidFunction
+                {
+                    const LoaderContext* context = static_cast<const LoaderContext*>(userData);
+                    return vkGetInstanceProcAddr(context->instance, functionName);
+                },
+                const_cast<LoaderContext*>(&loader));
+
+            if (!loaded)
+            {
+                ImGui_ImplSDL3_Shutdown();
+                return false;
+            }
+
+            VkFormat colorFormat = static_cast<VkFormat>(m_swapChain.GetSurfaceFormat().format);
+
+            ImGui_ImplVulkan_InitInfo info{};
+            info.ApiVersion = VK_API_VERSION_1_3;
+            info.Instance = rawInstance;
+            info.PhysicalDevice = rawPhysicalDevice;
+            info.Device = rawDevice;
+            info.QueueFamily = m_device.GetGraphicsQueueFamilyIndex();
+            info.Queue = rawQueue;
+            info.DescriptorPoolSize = 64;
+            info.MinImageCount = 2;
+            info.ImageCount = m_swapChain.GetImageCount();
+            info.UseDynamicRendering = true;
+            info.PipelineInfoMain.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+            info.PipelineInfoMain.PipelineRenderingCreateInfo.sType =
+                VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
+            info.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+            info.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &colorFormat;
+
+            if (!ImGui_ImplVulkan_Init(&info))
+            {
+                ImGui_ImplSDL3_Shutdown();
+                return false;
+            }
+
+            m_debug = &debug;
+            return true;
+        }
+
+        void VulkanRenderPipeline::ShutdownDebug(Debug& debug)
+        {
+            (void)debug;
+
+            if (m_device.GetDevice())
+                m_device.GetDevice()->waitIdle();
+
+            ImGui_ImplVulkan_Shutdown();
+            ImGui_ImplSDL3_Shutdown();
+            m_debug = nullptr;
+        }
+
+        void VulkanRenderPipeline::NewDebugFrame(Debug& debug)
+        {
+            (void)debug;
+            ImGui_ImplVulkan_NewFrame();
         }
 
         void VulkanRenderPipeline::LoadLibrary()
@@ -716,6 +805,16 @@ namespace Singularity
                     UpdateSceneUniformBuffers(frameIndex, m_sceneData, extent);
             }
 
+            OverlayCallback overlay;
+            if (m_debug)
+            {
+                m_debug->Frame();
+                overlay = [this](vk::CommandBuffer commandBuffer)
+                {
+                    m_debug->RenderVulkan(static_cast<VkCommandBuffer>(commandBuffer));
+                };
+            }
+
             if (target)
             {
                 const RenderTargetVulkanHandles handles = target->GetVulkanHandles();
@@ -738,13 +837,13 @@ namespace Singularity
                 offscreen.opaquePipeline = &m_targetGraphicsPipeline;
                 offscreen.transparentPipeline = &m_targetTransparentPipeline;
 
-                m_commandBuffers.Record(imageIndex, frameIndex, m_sceneDraws, &offscreen);
+                m_commandBuffers.Record(imageIndex, frameIndex, m_sceneDraws, &offscreen, overlay);
                 target->SetVulkanColorLayout(
                     static_cast<uint64_t>(vk::ImageLayout::eShaderReadOnlyOptimal));
             }
             else
             {
-                m_commandBuffers.Record(imageIndex, frameIndex, m_sceneDraws);
+                m_commandBuffers.Record(imageIndex, frameIndex, m_sceneDraws, nullptr, overlay);
             }
 
             const vk::raii::CommandBuffer& commandBuffer = *m_commandBuffers.GetCommandBuffer(frameIndex);

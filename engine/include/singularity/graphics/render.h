@@ -20,6 +20,8 @@ namespace Singularity
         class Camera;
     }
 
+    class Debug;
+
     class SINGULARITY_EXPORT RenderPipeline
     {
     public:
@@ -37,11 +39,26 @@ namespace Singularity
         virtual void Destroy()
         {
             m_renderTarget = nullptr;
+            m_debug = nullptr;
             m_isInitialized = false;
             m_window = nullptr;
             m_scene = nullptr;
             m_sceneManager = nullptr;
             m_camera = nullptr;
+        }
+
+        virtual bool InitDebug(Debug& debug)
+        {
+            (void)debug;
+            return false;
+        }
+        virtual void ShutdownDebug(Debug& debug)
+        {
+            (void)debug;
+        }
+        virtual void NewDebugFrame(Debug& debug)
+        {
+            (void)debug;
         }
 
         void SetScene(Scene::Scene* scene) { m_scene = scene; }
@@ -56,6 +73,8 @@ namespace Singularity
         virtual void SetRenderTarget(RenderTarget* target) { m_renderTarget = target; }
         [[nodiscard]] RenderTarget* GetRenderTarget() const { return m_renderTarget; }
 
+        [[nodiscard]] Debug* GetDebug() const { return m_debug; }
+
         Scene::Scene* GetRenderScene() const;
         [[nodiscard]] Components::Camera* GetRenderCamera() const;
     protected:
@@ -65,6 +84,7 @@ namespace Singularity
         Scene::SceneManager* m_sceneManager = nullptr;
         Components::Camera* m_camera = nullptr;
         RenderTarget* m_renderTarget = nullptr;
+        Debug* m_debug = nullptr;
         bool m_isInitialized = false;
     };
 

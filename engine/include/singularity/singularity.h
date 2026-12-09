@@ -36,6 +36,8 @@
 #include "serialization/value.h"
 #include "serialization/scene_serializer.h"
 
+#include "debug/debug.h"
+
 #include "utils/input.h"
 #include "utils/resources.h"
 

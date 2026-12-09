@@ -7,6 +7,7 @@
 
 #include "singularity/core/sdl_video_lifetime.h"
 #include "singularity/core/window_event_utils.h"
+#include "singularity/debug/debug.h"
 
 namespace Singularity
 {
@@ -114,6 +115,12 @@ namespace Singularity
 
     Window::~Window()
     {
+        if (m_debug)
+        {
+            m_debug->Shutdown();
+            m_debug = nullptr;
+        }
+
         if (m_pipeline)
             m_pipeline->Destroy();
 
@@ -134,9 +141,11 @@ namespace Singularity
           m_applicationProperties(other.m_applicationProperties),
           m_backendContext(other.m_backendContext),
           m_pipeline(std::move(other.m_pipeline)),
+          m_debug(other.m_debug),
           m_eventCallback(std::move(other.m_eventCallback)),
           m_input(std::move(other.m_input))
     {
+        other.m_debug = nullptr;
         other.m_shouldClose = false;
         other.m_minimized = false;
         other.m_framebufferResized = false;
@@ -147,6 +156,12 @@ namespace Singularity
     {
         if (this == &other)
             return *this;
+
+        if (m_debug)
+        {
+            m_debug->Shutdown();
+            m_debug = nullptr;
+        }
 
         if (m_pipeline)
         {
@@ -172,9 +187,11 @@ namespace Singularity
         m_applicationProperties = other.m_applicationProperties;
         m_backendContext = other.m_backendContext;
         m_pipeline = std::move(other.m_pipeline);
+        m_debug = other.m_debug;
         m_eventCallback = std::move(other.m_eventCallback);
         m_input = std::move(other.m_input);
 
+        other.m_debug = nullptr;
         other.m_shouldClose = false;
         other.m_minimized = false;
         other.m_framebufferResized = false;
@@ -202,6 +219,9 @@ namespace Singularity
 
         if (windowID != SDL_GetWindowID(m_impl->handle))
             return;
+
+        if (m_debug)
+            m_debug->ProcessEvent(*event);
 
         switch (event->type)
         {
