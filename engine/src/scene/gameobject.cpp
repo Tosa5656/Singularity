@@ -229,5 +229,10 @@ namespace Singularity
         {
             return m_name;
         }
+
+        const std::vector<std::unique_ptr<Components::Component>>& GameObject::GetComponents() const
+        {
+            return m_components;
+        }
     }
 }

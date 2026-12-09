@@ -26,6 +26,8 @@ set(LIBRARY_SOURCES src/graphics/window.cpp
         src/utils/input.cpp
         src/utils/resources.cpp
         src/utils/logger.cpp
+        src/serialization/value.cpp
+        src/serialization/scene_serializer.cpp
         src/core/time.cpp
         src/core/engine_loop.cpp
         src/core/application.cpp
@@ -103,6 +105,14 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(glm)
 
+FetchContent_Declare(
+        json
+        GIT_REPOSITORY https://github.com/nlohmann/json
+        GIT_TAG develop
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(json)
+
 if(SINGULARITY_ENABLE_OPENGL)
     message("OpenGL enabled to compile")
     target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_OPENGL)
@@ -149,4 +159,4 @@ else()
     message("Vulkan disabled to compile")
 endif()
 
-target_link_libraries(SingularityLib PUBLIC SDL3::SDL3 glm::glm)
+target_link_libraries(SingularityLib PUBLIC SDL3::SDL3 glm::glm nlohmann_json::nlohmann_json)

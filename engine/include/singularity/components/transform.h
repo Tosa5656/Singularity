@@ -37,6 +37,9 @@ namespace Singularity
             void RotateEuler(const glm::vec3& eulerAngles);
             void LookAt(const glm::vec3& target, const glm::vec3& up = glm::vec3(0.0f, 1.0f, 0.0f));
 
+            void Serialize(Serialization::Json& json) const override;
+            void Deserialize(const Serialization::Json& json) override;
+
             const glm::vec3& GetLocalPosition() const;
             const glm::quat& GetLocalRotation() const;
             const glm::vec3& GetLocalScale() const;

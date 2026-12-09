@@ -32,6 +32,10 @@
 #include "reflection/type_info.h"
 #include "reflection/registration.h"
 
+#include "serialization/json.h"
+#include "serialization/value.h"
+#include "serialization/scene_serializer.h"
+
 #include "utils/input.h"
 #include "utils/resources.h"
 
@@ -39,3 +43,4 @@
 #include "core/engine_loop.h"
 #include "core/application.h"
 #include "core/id.h"
+#include "core/result.h"

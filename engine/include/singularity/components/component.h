@@ -3,6 +3,7 @@
 #include <singularitylib_export.h>
 
 #include <singularity/reflection/type_id.h>
+#include <singularity/serialization/json.h>
 
 namespace Singularity
 {
@@ -29,6 +30,7 @@ namespace Singularity
             static void RegisterProperties(Reflection::TypeInfo& info);
 
             [[nodiscard]] virtual Reflection::TypeId GetTypeId() const { return kTypeId; }
+            [[nodiscard]] virtual const char* GetTypeName() const { return kTypeName; }
             [[nodiscard]] static bool IsAlive(const Component* component);
 
             void Destroy();
@@ -40,6 +42,9 @@ namespace Singularity
             virtual void OnEnable() {}
             virtual void OnDisable() {}
             virtual void OnDestroy() {}
+
+            virtual void Serialize(Serialization::Json&) const {}
+            virtual void Deserialize(const Serialization::Json&) {}
 
             void SetEnabled(bool enabled);
             bool IsEnabled() const;

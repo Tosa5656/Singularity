@@ -1,7 +1,9 @@
 #include <singularity/singularity.h>
 #include <singularity/utils/logger.h>
 
+#include <cmath>
 #include <exception>
+#include <filesystem>
 #include <vector>
 
 #include <app.h>
@@ -12,6 +14,14 @@ using namespace Singularity;
 using namespace Singularity::Scene;
 using namespace Singularity::Components;
 using namespace Singularity::Input;
+
+SINGULARITY_REGISTER_COMPONENT(Rotator, Singularity::Components::Component, Singularity::Reflection::TypeFlags::None)
+{
+    using namespace Singularity::Reflection;
+
+    SINGULARITY_PROPERTY(Rotator, m_degreesPerSecond, "degreesPerSecond", Float,
+        DisplayName("Degrees Per Second"));
+}
 
 static int RunApplication()
 {
@@ -67,112 +77,176 @@ static int RunApplication()
             " (on-screen display of the targets arrives with ImGui in 0.4.0)");
 
     Singularity::Scene::Scene scene("Example Scene");
+    const std::string scenePath = "scene.scene";
+    bool loadedFromFile = false;
 
-    GameObject* cameraObject = scene.CreateGameObject("Camera");
-    cameraObject->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 2.0f, 7.0f));
-    Camera* cameraA = cameraObject->AddComponent<Camera>();
-    cameraA->SetLookAt(glm::vec3(0.0f, 1.0f, 0.0f));
-    GameObject* cameraBObject = scene.CreateGameObject("Camera B");
-    cameraBObject->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 2.0f, -7.0f));
-    Camera* cameraB = cameraBObject->AddComponent<Camera>();
-    cameraB->SetLookAt(glm::vec3(0.0f, 1.0f, 0.0f));
-
-    GameObject* sunObject = scene.CreateGameObject("Sun");
-    sunObject->GetTransform()->SetLocalRotationEuler(glm::vec3(-55.0f, -35.0f, 0.0f));
-    Light* sun = sunObject->AddComponent<Light>();
-    sun->SetType(LightType::Directional);
-    sun->SetColor(glm::vec3(1.0f, 0.96f, 0.9f));
-    sun->SetIntensity(1.1f);
-    sun->SetAmbient(glm::vec3(0.12f));
-
-    GameObject* lampObject = scene.CreateGameObject("Lamp");
-    lampObject->GetTransform()->SetLocalPosition(glm::vec3(3.5f, 3.0f, 2.0f));
-    Light* lamp = lampObject->AddComponent<Light>();
-    lamp->SetType(Singularity::LightType::Point);
-    lamp->SetColor(glm::vec3(1.0f, 0.55f, 0.25f));
-    lamp->SetIntensity(4.0f);
-    lamp->SetAttenuation(glm::vec3(1.0f, 0.22f, 0.2f));
-
-    GameObject* meshLibrary = scene.CreateGameObject("Mesh Library");
-    Mesh* cubeMesh = meshLibrary->AddComponent<Mesh>();
-    if (!cubeMesh->LoadModel("assets/cube.obj"))
+    std::error_code fileError;
+    if (std::filesystem::exists(scenePath, fileError))
     {
-        Utils::Logger::LogError("Example", "Failed to load assets/cube.obj", Utils::LoggerErrorType::NonCritical);
-        return 1;
+        const Result<void> loadResult =
+            Serialization::SceneSerializer::LoadFromFile(scenePath, scene);
+        if (loadResult)
+        {
+            loadedFromFile = true;
+        }
+        else
+        {
+            Utils::Logger::LogError("Serialization",
+                loadResult.GetError().GetMessage(), Utils::LoggerErrorType::NonCritical);
+        }
     }
 
-    Mesh* planeMesh = meshLibrary->AddComponent<Mesh>();
-    if (!planeMesh->LoadModel("assets/plane.obj"))
+    if (!loadedFromFile)
     {
-        Utils::Logger::LogError("Example", "Failed to load assets/plane.obj", Utils::LoggerErrorType::NonCritical);
-        return 1;
+        GameObject* cameraObject = scene.CreateGameObject("Camera");
+        cameraObject->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 2.0f, 7.0f));
+        Camera* camera = cameraObject->AddComponent<Camera>();
+        camera->SetLookAt(glm::vec3(0.0f, 1.0f, 0.0f));
+
+        GameObject* cameraBObject = scene.CreateGameObject("Camera B");
+        cameraBObject->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 2.0f, -7.0f));
+        Camera* cameraB = cameraBObject->AddComponent<Camera>();
+        cameraB->SetLookAt(glm::vec3(0.0f, 1.0f, 0.0f));
+
+        GameObject* sunObject = scene.CreateGameObject("Sun");
+        sunObject->GetTransform()->SetLocalRotationEuler(glm::vec3(-55.0f, -35.0f, 0.0f));
+        Light* sun = sunObject->AddComponent<Light>();
+        sun->SetType(LightType::Directional);
+        sun->SetColor(glm::vec3(1.0f, 0.96f, 0.9f));
+        sun->SetIntensity(1.1f);
+        sun->SetAmbient(glm::vec3(0.12f));
+
+        GameObject* lampObject = scene.CreateGameObject("Lamp");
+        lampObject->GetTransform()->SetLocalPosition(glm::vec3(3.5f, 3.0f, 2.0f));
+        Light* lamp = lampObject->AddComponent<Light>();
+        lamp->SetType(Singularity::LightType::Point);
+        lamp->SetColor(glm::vec3(1.0f, 0.55f, 0.25f));
+        lamp->SetIntensity(4.0f);
+        lamp->SetAttenuation(glm::vec3(1.0f, 0.22f, 0.2f));
+
+        GameObject* meshLibrary = scene.CreateGameObject("Mesh Library");
+        Mesh* cubeMesh = meshLibrary->AddComponent<Mesh>();
+        if (!cubeMesh->LoadModel("assets/cube.obj"))
+        {
+            Utils::Logger::LogError("Example", "Failed to load assets/cube.obj", Utils::LoggerErrorType::NonCritical);
+            return 1;
+        }
+
+        Mesh* planeMesh = meshLibrary->AddComponent<Mesh>();
+        if (!planeMesh->LoadModel("assets/plane.obj"))
+        {
+            Utils::Logger::LogError("Example", "Failed to load assets/plane.obj", Utils::LoggerErrorType::NonCritical);
+            return 1;
+        }
+
+        GameObject* ground = scene.CreateGameObject("Ground");
+        ground->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 0.0f, 0.0f));
+        MeshRenderer* groundRenderer = ground->AddComponent<MeshRenderer>();
+        groundRenderer->SetMesh(planeMesh);
+        Material* groundMaterial = ground->AddComponent<Material>();
+        groundMaterial->SetColor(glm::vec4(0.55f, 0.58f, 0.62f, 1.0f));
+        groundMaterial->SetTexturePath("assets/texture.png");
+        groundMaterial->SetAmbient(glm::vec3(0.6f));
+        groundMaterial->SetSpecular(glm::vec3(0.15f));
+        groundMaterial->SetShininess(16.0f);
+
+        const glm::vec4 colors[] = {
+            glm::vec4(0.95f, 0.35f, 0.3f, 0.5f),
+            glm::vec4(0.35f, 0.75f, 0.4f, 0.75f),
+            glm::vec4(0.35f, 0.55f, 0.95f, 1.0f)
+        };
+        const glm::vec3 positions[] = {
+            glm::vec3(-3.5f, 1.0f, 0.0f),
+            glm::vec3(0.0f, 1.0f, 0.0f),
+            glm::vec3(3.5f, 1.0f, 0.0f)
+        };
+
+        for (int index = 0; index < 3; ++index)
+        {
+            GameObject* cube = scene.CreateGameObject("Cube");
+            cube->GetTransform()->SetLocalPosition(positions[index]);
+            MeshRenderer* renderer = cube->AddComponent<MeshRenderer>();
+            renderer->SetMesh(cubeMesh);
+            cube->AddComponent<Rotator>(6.0f + static_cast<float>(index) * 12.0f);
+
+            Material* material = cube->AddComponent<Material>();
+            material->SetColor(colors[index]);
+            material->SetTexturePath("assets/texture.png");
+            material->SetAmbient(glm::vec3(0.9f));
+            material->SetSpecular(glm::vec3(0.65f));
+            material->SetShininess(64.0f);
+            material->SetRenderQueue(RenderQueue::Transparent);
+        }
+
+        const Result<void> saveResult = Serialization::SceneSerializer::SaveToFile(scene, scenePath);
+        if (!saveResult)
+        {
+            Utils::Logger::LogError("Serialization",
+                saveResult.GetError().GetMessage(), Utils::LoggerErrorType::NonCritical);
+        }
     }
 
-    GameObject* ground = scene.CreateGameObject("Ground");
-    ground->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 0.0f, 0.0f));
-    MeshRenderer* groundRenderer = ground->AddComponent<MeshRenderer>();
-    groundRenderer->SetMesh(planeMesh);
-    Material* groundMaterial = ground->AddComponent<Material>();
-    groundMaterial->SetColor(glm::vec4(0.55f, 0.58f, 0.62f, 1.0f));
-    groundMaterial->SetTexturePath("assets/texture.png");
-    groundMaterial->SetAmbient(glm::vec3(0.6f));
-    groundMaterial->SetSpecular(glm::vec3(0.15f));
-    groundMaterial->SetShininess(16.0f);
+    GameObject* appObject = scene.GetGameObject("Application");
+    if (!appObject)
+        appObject = scene.CreateGameObject("Application");
+    if (!appObject->GetComponent<AppController>())
+        appObject->AddComponent<AppController>(application, *window);
 
-    GameObject* appObject = scene.CreateGameObject("Application");
-    appObject->AddComponent<AppController>(application, *window);
+    GameObject* resizerObject = scene.GetGameObject("Render Target Resizer");
+    if (!resizerObject)
+        resizerObject = scene.CreateGameObject("Render Target Resizer");
+    if (!resizerObject->GetComponent<TargetResizer>())
+        resizerObject->AddComponent<TargetResizer>(&openGlRenderTarget, &vulkanRenderTarget);
 
-    std::vector<GameObject*> cubes;
-    const glm::vec4 colors[] = {
-        glm::vec4(0.95f, 0.35f, 0.3f, 0.5f),
-        glm::vec4(0.35f, 0.75f, 0.4f, 0.75f),
-        glm::vec4(0.35f, 0.55f, 0.95f, 1.0f)
-    };
-    const glm::vec3 positions[] = {
-        glm::vec3(-3.5f, 1.0f, 0.0f),
-        glm::vec3(0.0f, 1.0f, 0.0f),
-        glm::vec3(3.5f, 1.0f, 0.0f)
-    };
+    GameObject* cameraObject = scene.GetGameObject("Camera");
+    Camera* cameraA = cameraObject ? cameraObject->GetComponent<Camera>() : nullptr;
+    GameObject* cameraBObject = scene.GetGameObject("Camera B");
+    Camera* cameraB = cameraBObject ? cameraBObject->GetComponent<Camera>() : nullptr;
 
-    for (int index = 0; index < 3; ++index)
-    {
-        GameObject* cube = scene.CreateGameObject("Cube");
-        cube->GetTransform()->SetLocalPosition(positions[index]);
-        MeshRenderer* renderer = cube->AddComponent<MeshRenderer>();
-        renderer->SetMesh(cubeMesh);
-        cube->AddComponent<Rotator>(6.0f + static_cast<float>(index) * 12.0f);
+    if (cameraA)
+        window->SetCamera(cameraA);
+    if (cameraB)
+        window2->SetCamera(cameraB);
 
-        Material* material = cube->AddComponent<Material>();
-        material->SetColor(colors[index]);
-        material->SetTexturePath("assets/texture.png");
-        material->SetAmbient(glm::vec3(0.9f));
-        material->SetSpecular(glm::vec3(0.65f));
-        material->SetShininess(64.0f);
-        material->SetRenderQueue(RenderQueue::Transparent);
+    GameObject* groundObject = scene.GetGameObject("Ground");
+    MeshRenderer* groundRenderer = groundObject ? groundObject->GetComponent<MeshRenderer>() : nullptr;
+    Material* groundMaterial = groundObject ? groundObject->GetComponent<Material>() : nullptr;
+    Mesh* cubeMesh = Mesh::FindByAssetId(HashAssetPath("assets/cube.obj"));
+    Mesh* planeMesh = Mesh::FindByAssetId(HashAssetPath("assets/plane.obj"));
 
-        cubes.push_back(cube);
-    }
+    const bool sceneValid = cameraA && cameraB && groundRenderer && groundMaterial &&
+        cubeMesh && planeMesh &&
+        groundRenderer->GetMesh() == planeMesh &&
+        groundMaterial->GetTexturePath() == "assets/texture.png";
 
-    window->SetCamera(cameraA);
-    window2->SetCamera(cameraB);
+    Utils::Logger::LogInfo("Serialization",
+        std::string("scene.scene ") + (loadedFromFile ? "loaded" : "created") +
+        ", valid: " + (sceneValid ? "yes" : "no") +
+        ", objects: " + std::to_string(scene.GetGameObjectCount()) +
+        ", formatVersion: " + std::to_string(Serialization::SceneSerializer::kFormatVersion));
 
     Reflection::TypeRegistry::Get().Dump();
 
-    Utils::Logger::LogInfo("Example", std::string("camera GetTypeId() matches static kTypeId: ") + (cameraA->GetTypeId() == Camera::kTypeId ? "yes" : "no"));
-
-    if (const Reflection::TypeInfo* cameraInfo = Reflection::TypeRegistry::Get().Find(Camera::kTypeId))
+    if (cameraA)
     {
-        if (const Reflection::Property* fovProperty = cameraInfo->FindProperty("fov"))
-        {
-            Reflection::Set(cameraA, *fovProperty, 60.0f);
-            Utils::Logger::LogInfo("Example",
-                "camera fov via reflection: " + std::to_string(cameraA->GetFov()));
-        }
+        Utils::Logger::LogInfo("Example",
+            std::string("camera GetTypeId() matches static kTypeId: ") +
+                (cameraA->GetTypeId() == Camera::kTypeId ? "yes" : "no"));
 
-        if (const Reflection::Property* enabledProperty = cameraInfo->FindProperty("enabled"))
+        if (const Reflection::TypeInfo* cameraInfo = Reflection::TypeRegistry::Get().Find(Camera::kTypeId))
         {
-            Utils::Logger::LogInfo("Example",
-                std::string("inherited property resolved: ") + enabledProperty->name);
+            if (const Reflection::Property* fovProperty = cameraInfo->FindProperty("fov"))
+            {
+                Reflection::Set(cameraA, *fovProperty, 60.0f);
+                Utils::Logger::LogInfo("Example",
+                    "camera fov via reflection: " + std::to_string(cameraA->GetFov()));
+            }
+
+            if (const Reflection::Property* enabledProperty = cameraInfo->FindProperty("enabled"))
+            {
+                Utils::Logger::LogInfo("Example",
+                    std::string("inherited property resolved: ") + enabledProperty->name);
+            }
         }
     }
 
@@ -180,13 +254,15 @@ static int RunApplication()
     Components::Component* created = helperObject->CreateComponent(MeshRenderer::kTypeId);
     Utils::Logger::LogInfo("Example",
         created ? "created MeshRenderer by TypeId" : "CreateComponent failed");
-    helperObject->CreateComponent(1);
 
-    Utils::Logger::LogInfo("Example",
-        "camera object id: " + std::to_string(cameraObject->GetId()));
-    Utils::Logger::LogInfo("Example",
-        std::string("GetGameObjectById resolves camera: ") +
-            (scene.GetGameObjectById(cameraObject->GetId()) == cameraObject ? "yes" : "no"));
+    if (cameraObject)
+    {
+        Utils::Logger::LogInfo("Example",
+            "camera object id: " + std::to_string(cameraObject->GetId()));
+        Utils::Logger::LogInfo("Example",
+            std::string("GetGameObjectById resolves camera: ") +
+                (scene.GetGameObjectById(cameraObject->GetId()) == cameraObject ? "yes" : "no"));
+    }
 
     GameObject* restoredObject = scene.CreateGameObject(987654321, "Restored Object");
     Utils::Logger::LogInfo("Example",
@@ -199,18 +275,19 @@ static int RunApplication()
         std::string("generated id avoids reserved range: ") +
             (objectAfterReserve->GetId() > 987654321 ? "yes" : "no"));
 
-    Utils::Logger::LogInfo("Example",
-        "cube mesh asset id: " + std::to_string(cubeMesh->GetAssetId()) +
-            ", ground renderer mesh asset: " +
-            std::to_string(groundRenderer->GetMeshAsset()));
-    Utils::Logger::LogInfo("Example",
-        std::string("mesh renderer resolves mesh by AssetId: ") +
-            (groundRenderer->GetMesh() == planeMesh ? "yes" : "no"));
-    Utils::Logger::LogInfo("Example",
-        "ground texture asset id: " + std::to_string(groundMaterial->GetTextureAssetId()));
+    if (cubeMesh && groundRenderer && groundMaterial)
+    {
+        Utils::Logger::LogInfo("Example",
+            "cube mesh asset id: " + std::to_string(cubeMesh->GetAssetId()) +
+                ", ground renderer mesh asset: " +
+                std::to_string(groundRenderer->GetMeshAsset()));
+        Utils::Logger::LogInfo("Example",
+            std::string("mesh renderer resolves mesh by AssetId: ") +
+                (groundRenderer->GetMesh() == planeMesh ? "yes" : "no"));
+        Utils::Logger::LogInfo("Example",
+            "ground texture asset id: " + std::to_string(groundMaterial->GetTextureAssetId()));
+    }
 
-    GameObject* resizerObject = scene.CreateGameObject("Render Target Resizer");
-    resizerObject->AddComponent<TargetResizer>(&openGlRenderTarget, &vulkanRenderTarget);
     Utils::Logger::LogInfo(
     "Example",
         "render target resize scheduled: half size at 2s, original size at 5s");

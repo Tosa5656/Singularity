@@ -154,6 +154,25 @@ namespace Singularity
             return glm::perspective(glm::radians(safeFov), safeAspect, safeNear, safeFar);
         }
 
+        void Camera::Serialize(Serialization::Json& json) const
+        {
+            json["fov"] = m_fov;
+            json["near"] = m_near;
+            json["far"] = m_far;
+        }
+
+        void Camera::Deserialize(const Serialization::Json& json)
+        {
+            if (const auto fov = json.find("fov"); fov != json.end() && fov->is_number())
+                SetFov(fov->get<float>());
+
+            if (const auto nearPlane = json.find("near"); nearPlane != json.end() && nearPlane->is_number())
+                SetNearPlane(nearPlane->get<float>());
+
+            if (const auto farPlane = json.find("far"); farPlane != json.end() && farPlane->is_number())
+                SetFarPlane(farPlane->get<float>());
+        }
+
         SINGULARITY_REGISTER_COMPONENT(Camera, Component, Reflection::TypeFlags::None)
         {
             using namespace Reflection;

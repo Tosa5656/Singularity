@@ -1,5 +1,7 @@
 #include "singularity/components/meshrenderer.h"
 
+#include <singularity/serialization/value.h>
+
 namespace Singularity
 {
     namespace Components
@@ -41,6 +43,24 @@ namespace Singularity
         bool MeshRenderer::IsRendering() const
         {
             return m_isRendering;
+        }
+
+        void MeshRenderer::Serialize(Serialization::Json& json) const
+        {
+            json["mesh"] = Serialization::EncodeAssetId(m_meshAssetId);
+            json["rendering"] = m_isRendering;
+        }
+
+        void MeshRenderer::Deserialize(const Serialization::Json& json)
+        {
+            if (const auto mesh = json.find("mesh"); mesh != json.end())
+            {
+                if (const auto assetId = Serialization::DecodeAssetId(*mesh))
+                    m_meshAssetId = *assetId;
+            }
+
+            if (const auto rendering = json.find("rendering"); rendering != json.end() && rendering->is_boolean())
+                m_isRendering = rendering->get<bool>();
         }
 
         SINGULARITY_REGISTER_COMPONENT(MeshRenderer, Component, Reflection::TypeFlags::None)

@@ -59,6 +59,9 @@ namespace Singularity
             uint32_t GetRenderQueue() const;
             bool IsTransparent() const;
 
+            void Serialize(Serialization::Json& json) const override;
+            void Deserialize(const Serialization::Json& json) override;
+
             SINGULARITY_DECLARE_COMPONENT(Material, "Singularity.Components.Material")
         private:
             uint32_t m_id = 0;

@@ -4,6 +4,7 @@
 
 #include <singularity/components/transform.h>
 #include <singularity/scene/gameobject.h>
+#include <singularity/serialization/value.h>
 
 namespace Singularity
 {
@@ -140,6 +141,54 @@ namespace Singularity
             }
 
             return data;
+        }
+
+        void Light::Serialize(Serialization::Json& json) const
+        {
+            json["type"] = static_cast<std::uint32_t>(m_type);
+            json["color"] = Serialization::EncodeVec3(m_color);
+            json["intensity"] = m_intensity;
+            json["ambient"] = Serialization::EncodeVec3(m_ambient);
+            json["attenuation"] = Serialization::EncodeVec3(m_attenuation);
+            json["cosInnerCutoff"] = m_cosInnerCutoff;
+            json["cosOuterCutoff"] = m_cosOuterCutoff;
+        }
+
+        void Light::Deserialize(const Serialization::Json& json)
+        {
+            if (const auto type = json.find("type"); type != json.end() && type->is_number_unsigned())
+            {
+                const std::uint32_t value = type->get<std::uint32_t>();
+                if (value <= static_cast<std::uint32_t>(LightType::Spot))
+                    m_type = static_cast<LightType>(value);
+            }
+
+            if (const auto color = json.find("color"); color != json.end())
+            {
+                if (const auto value = Serialization::DecodeVec3(*color))
+                    m_color = *value;
+            }
+
+            if (const auto intensity = json.find("intensity"); intensity != json.end() && intensity->is_number())
+                m_intensity = intensity->get<float>();
+
+            if (const auto ambient = json.find("ambient"); ambient != json.end())
+            {
+                if (const auto value = Serialization::DecodeVec3(*ambient))
+                    m_ambient = *value;
+            }
+
+            if (const auto attenuation = json.find("attenuation"); attenuation != json.end())
+            {
+                if (const auto value = Serialization::DecodeVec3(*attenuation))
+                    m_attenuation = *value;
+            }
+
+            if (const auto cosInner = json.find("cosInnerCutoff"); cosInner != json.end() && cosInner->is_number())
+                m_cosInnerCutoff = cosInner->get<float>();
+
+            if (const auto cosOuter = json.find("cosOuterCutoff"); cosOuter != json.end() && cosOuter->is_number())
+                m_cosOuterCutoff = cosOuter->get<float>();
         }
 
         namespace

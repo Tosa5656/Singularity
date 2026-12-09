@@ -51,6 +51,10 @@ public:                                                                         
     [[nodiscard]] ::Singularity::Reflection::TypeId GetTypeId() const override            \
     {                                                                                     \
         return kTypeId;                                                                   \
+    }                                                                                     \
+    [[nodiscard]] const char* GetTypeName() const override                                \
+    {                                                                                     \
+        return kTypeName;                                                                 \
     }
 
 #define SINGULARITY_REGISTER_COMPONENT(Type, Base, Flags)                                 \

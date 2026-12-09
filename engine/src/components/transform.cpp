@@ -7,6 +7,8 @@
 #include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <singularity/serialization/value.h>
+
 namespace Singularity
 {
     namespace Components
@@ -257,6 +259,34 @@ namespace Singularity
         {
             UpdateMatrices();
             return glm::vec3(glm::inverse(m_worldMatrix) * glm::vec4(point, 1.0f));
+        }
+
+        void Transform::Serialize(Serialization::Json& json) const
+        {
+            json["position"] = Serialization::EncodeVec3(m_localPosition);
+            json["rotation"] = Serialization::EncodeQuat(m_localRotation);
+            json["scale"] = Serialization::EncodeVec3(m_localScale);
+        }
+
+        void Transform::Deserialize(const Serialization::Json& json)
+        {
+            if (const auto position = json.find("position"); position != json.end())
+            {
+                if (const auto value = Serialization::DecodeVec3(*position))
+                    SetLocalPosition(*value);
+            }
+
+            if (const auto rotation = json.find("rotation"); rotation != json.end())
+            {
+                if (const auto value = Serialization::DecodeQuat(*rotation))
+                    SetLocalRotation(*value);
+            }
+
+            if (const auto scale = json.find("scale"); scale != json.end())
+            {
+                if (const auto value = Serialization::DecodeVec3(*scale))
+                    SetLocalScale(*value);
+            }
         }
 
         void Transform::SetDirty()

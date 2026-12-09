@@ -52,6 +52,8 @@ namespace Singularity
             template<typename T>
             T* GetComponent() const;
 
+            [[nodiscard]] const std::vector<std::unique_ptr<Components::Component>>& GetComponents() const;
+
             Components::Transform* GetTransform() const;
             bool IsActive() const;
             bool IsDestroyed() const;

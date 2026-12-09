@@ -42,6 +42,9 @@ namespace Singularity
 
             LightData GetLightData() const;
 
+            void Serialize(Serialization::Json& json) const override;
+            void Deserialize(const Serialization::Json& json) override;
+
             SINGULARITY_DECLARE_COMPONENT(Light, "Singularity.Components.Light")
         private:
             LightType m_type = LightType::Point;

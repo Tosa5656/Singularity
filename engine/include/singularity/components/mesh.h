@@ -42,6 +42,9 @@ namespace Singularity
             static Mesh* FindByAssetId(AssetId assetId);
             static bool IsAlive(uint32_t id);
 
+            void Serialize(Serialization::Json& json) const override;
+            void Deserialize(const Serialization::Json& json) override;
+
             SINGULARITY_DECLARE_COMPONENT(Mesh, "Singularity.Components.Mesh")
         private:
             std::vector<Vertex> m_vertices;

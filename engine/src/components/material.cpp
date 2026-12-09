@@ -3,6 +3,7 @@
 #include <atomic>
 
 #include <singularity/graphics/mesh_data.h>
+#include <singularity/serialization/value.h>
 
 namespace Singularity
 {
@@ -130,6 +131,48 @@ namespace Singularity
         bool Material::IsTransparent() const
         {
             return IsTransparentQueue(m_renderQueue);
+        }
+
+        void Material::Serialize(Serialization::Json& json) const
+        {
+            json["color"] = Serialization::EncodeVec4(m_color);
+            json["texturePath"] = m_texturePath;
+            json["ambient"] = Serialization::EncodeVec3(m_ambient);
+            json["specular"] = Serialization::EncodeVec3(m_specular);
+            json["shininess"] = m_shininess;
+            json["renderQueue"] = m_renderQueue;
+        }
+
+        void Material::Deserialize(const Serialization::Json& json)
+        {
+            if (const auto color = json.find("color"); color != json.end())
+            {
+                if (const auto value = Serialization::DecodeVec4(*color))
+                    m_color = *value;
+            }
+
+            if (const auto texturePath = json.find("texturePath");
+                texturePath != json.end() && texturePath->is_string())
+                m_texturePath = texturePath->get<std::string>();
+
+            if (const auto ambient = json.find("ambient"); ambient != json.end())
+            {
+                if (const auto value = Serialization::DecodeVec3(*ambient))
+                    m_ambient = *value;
+            }
+
+            if (const auto specular = json.find("specular"); specular != json.end())
+            {
+                if (const auto value = Serialization::DecodeVec3(*specular))
+                    m_specular = *value;
+            }
+
+            if (const auto shininess = json.find("shininess"); shininess != json.end() && shininess->is_number())
+                m_shininess = shininess->get<float>();
+
+            if (const auto renderQueue = json.find("renderQueue");
+                renderQueue != json.end() && renderQueue->is_number_unsigned())
+                m_renderQueue = renderQueue->get<std::uint32_t>();
         }
 
         SINGULARITY_REGISTER_COMPONENT(Material, Component, Reflection::TypeFlags::None)

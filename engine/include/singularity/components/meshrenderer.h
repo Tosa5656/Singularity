@@ -29,6 +29,9 @@ namespace Singularity
             void SetRendering(bool rendering);
             bool IsRendering() const;
 
+            void Serialize(Serialization::Json& json) const override;
+            void Deserialize(const Serialization::Json& json) override;
+
             SINGULARITY_DECLARE_COMPONENT(MeshRenderer, "Singularity.Components.MeshRenderer")
         private:
             AssetId m_meshAssetId = kInvalidAssetId;

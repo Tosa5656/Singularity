@@ -118,6 +118,22 @@ namespace Singularity
             return MeshRegistry().find(id) != MeshRegistry().end();
         }
 
+        void Mesh::Serialize(Serialization::Json& json) const
+        {
+            json["sourcePath"] = m_sourcePath;
+        }
+
+        void Mesh::Deserialize(const Serialization::Json& json)
+        {
+            const auto sourcePath = json.find("sourcePath");
+            if (sourcePath == json.end() || !sourcePath->is_string())
+                return;
+
+            const std::string& path = sourcePath->get_ref<const std::string&>();
+            if (!path.empty())
+                LoadModel(path);
+        }
+
         SINGULARITY_REGISTER_COMPONENT(Mesh, Component, Reflection::TypeFlags::Hidden)
         {
             using namespace Reflection;

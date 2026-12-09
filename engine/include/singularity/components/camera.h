@@ -40,6 +40,9 @@ namespace Singularity
             glm::mat4 GetViewMatrix() const;
             glm::mat4 GetProjectionMatrix(float aspect) const;
 
+            void Serialize(Serialization::Json& json) const override;
+            void Deserialize(const Serialization::Json& json) override;
+
             SINGULARITY_DECLARE_COMPONENT(Camera, "Singularity.Components.Camera")
         private:
             Transform* GetTransform() const;
