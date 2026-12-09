@@ -4,12 +4,16 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include <SDL3/SDL_events.h>
 
 #include <singularitylib_export.h>
 
 #include "singularity/core/result.h"
+#include "singularity/core/id.h"
 
 #ifdef SINGULARITY_ENABLE_VULKAN
 #include <vulkan/vulkan.h>
@@ -21,10 +25,33 @@ namespace Singularity
     class RenderPipeline;
     class Window;
 
+    namespace Components
+    {
+        class Component;
+    }
+
+    namespace Scene
+    {
+        class Scene;
+    }
+
+    namespace Reflection
+    {
+        struct Property;
+    }
+
     class SINGULARITY_EXPORT Debug
     {
     public:
         using UiCallback = std::function<void(Debug&)>;
+
+        struct AssetOption
+        {
+            AssetId id = kInvalidAssetId;
+            std::string name;
+        };
+
+        using AssetProvider = std::function<std::vector<AssetOption>(std::string_view assetType)>;
 
         struct TextureView
         {
@@ -44,7 +71,17 @@ namespace Singularity
         void Shutdown();
 
         void SetUiCallback(UiCallback callback);
+        void SetAssetProvider(AssetProvider provider);
         void SetRenderTarget(RenderTarget* renderTarget);
+
+        void SetVisible(bool visible);
+        void ToggleVisibility();
+        [[nodiscard]] bool IsVisible() const;
+
+        void SetToggleHotkey(SDL_Keycode hotkey, SDL_Keymod modifiers = SDL_KMOD_NONE);
+
+        void SetLayoutPath(std::string path);
+        [[nodiscard]] const std::string& GetLayoutPath() const;
 
         [[nodiscard]] RenderTarget* GetRenderTarget() const;
         [[nodiscard]] Window* GetWindow() const;
@@ -53,6 +90,9 @@ namespace Singularity
         void ProcessEvent(const SDL_Event& event);
         void Frame();
         void ShowDemoWindow();
+        void Draw(Components::Component& component);
+        bool DrawProperty(Components::Component& component, const Reflection::Property& property, const Components::Component* defaults = nullptr);
+        void DrawSceneHierarchy(Scene::Scene& scene);
 
         [[nodiscard]] std::optional<TextureView> GetTexture(RenderTarget& target);
 

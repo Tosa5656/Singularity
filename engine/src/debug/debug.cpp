@@ -1,8 +1,12 @@
 #include "singularity/debug/debug.h"
+#include "property_editor.h"
 
+#include <algorithm>
+#include <cctype>
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -18,10 +22,39 @@
 #include "singularity/graphics/render.h"
 #include "singularity/graphics/rendertarget.h"
 #include "singularity/graphics/window.h"
+#include "singularity/components/component.h"
+#include "singularity/components/mesh.h"
+#include "singularity/scene/scene.h"
+#include "singularity/reflection/registration.h"
 #include "singularity/utils/logger.h"
 
 namespace Singularity
 {
+    namespace
+    {
+        std::string DefaultLayoutPath(const std::string& title)
+        {
+            std::string path = "debug_";
+            bool previousUnderscore = false;
+            for (const char character : title)
+            {
+                const unsigned char byte = static_cast<unsigned char>(character);
+                if (std::isalnum(byte) != 0)
+                {
+                    path += character;
+                    previousUnderscore = false;
+                }
+                else if (!previousUnderscore)
+                {
+                    path += '_';
+                    previousUnderscore = true;
+                }
+            }
+            path += ".ini";
+            return path;
+        }
+    }
+
     struct Debug::Impl
     {
         struct TargetTexture
@@ -35,7 +68,13 @@ namespace Singularity
         RenderPipeline* pipeline = nullptr;
         RenderTarget* renderTarget = nullptr;
         UiCallback uiCallback;
+        AssetProvider assetProvider;
+        std::unordered_map<ImGuiID, ImGuiTextFilter> propertyFilters;
         GraphicsAPI api = GraphicsAPI::None;
+        std::string layoutPath;
+        SDL_Keycode toggleHotkey = SDLK_F1;
+        SDL_Keymod toggleModifiers = SDL_KMOD_NONE;
+        bool visible = true;
         bool initialized = false;
         std::unordered_map<const RenderTarget*, TargetTexture> targetTextures;
     };
@@ -67,7 +106,10 @@ namespace Singularity
 
         ImGuiIO& io = ImGui::GetIO();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-        io.IniFilename = nullptr;
+
+        if (m_impl->layoutPath.empty())
+            m_impl->layoutPath = DefaultLayoutPath(window.GetTitle());
+        io.IniFilename = m_impl->layoutPath.c_str();
 
         ImGui::StyleColorsDark();
 
@@ -121,12 +163,17 @@ namespace Singularity
         if (m_impl->window)
             m_impl->window->SetDebug(nullptr);
 
+        if (!m_impl->layoutPath.empty())
+            ImGui::SaveIniSettingsToDisk(m_impl->layoutPath.c_str());
+
         ImGui::DestroyContext(m_impl->context);
         m_impl->context = nullptr;
         m_impl->window = nullptr;
         m_impl->pipeline = nullptr;
         m_impl->renderTarget = nullptr;
         m_impl->uiCallback = nullptr;
+        m_impl->assetProvider = nullptr;
+        m_impl->propertyFilters.clear();
         m_impl->api = GraphicsAPI::None;
         m_impl->initialized = false;
     }
@@ -136,9 +183,54 @@ namespace Singularity
         m_impl->uiCallback = std::move(callback);
     }
 
+    void Debug::SetAssetProvider(AssetProvider provider)
+    {
+        m_impl->assetProvider = std::move(provider);
+    }
+
     void Debug::SetRenderTarget(RenderTarget* renderTarget)
     {
         m_impl->renderTarget = renderTarget;
+    }
+
+    void Debug::SetVisible(bool visible)
+    {
+        m_impl->visible = visible;
+    }
+
+    void Debug::ToggleVisibility()
+    {
+        m_impl->visible = !m_impl->visible;
+        Utils::Logger::LogInfo("ImGui",
+            m_impl->visible ? "Debug UI shown" : "Debug UI hidden");
+    }
+
+    bool Debug::IsVisible() const
+    {
+        return m_impl->visible;
+    }
+
+    void Debug::SetToggleHotkey(SDL_Keycode hotkey, SDL_Keymod modifiers)
+    {
+        m_impl->toggleHotkey = hotkey;
+        m_impl->toggleModifiers = modifiers;
+    }
+
+    void Debug::SetLayoutPath(std::string path)
+    {
+        m_impl->layoutPath = std::move(path);
+
+        if (!m_impl->context)
+            return;
+
+        ImGui::SetCurrentContext(m_impl->context);
+        ImGui::GetIO().IniFilename =
+            m_impl->layoutPath.empty() ? nullptr : m_impl->layoutPath.c_str();
+    }
+
+    const std::string& Debug::GetLayoutPath() const
+    {
+        return m_impl->layoutPath;
     }
 
     RenderTarget* Debug::GetRenderTarget() const
@@ -162,6 +254,19 @@ namespace Singularity
             return;
 
         ImGui::SetCurrentContext(m_impl->context);
+
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+            event.key.key == m_impl->toggleHotkey)
+        {
+            const SDL_Keymod modifiers = static_cast<SDL_Keymod>(event.key.mod);
+            const bool matches = m_impl->toggleModifiers == SDL_KMOD_NONE
+                ? (modifiers & (SDL_KMOD_CTRL | SDL_KMOD_SHIFT | SDL_KMOD_ALT | SDL_KMOD_GUI)) == 0
+                : (modifiers & m_impl->toggleModifiers) == m_impl->toggleModifiers;
+
+            if (matches)
+                ToggleVisibility();
+        }
+
         ImGui_ImplSDL3_ProcessEvent(&event);
     }
 
@@ -176,7 +281,7 @@ namespace Singularity
         m_impl->pipeline->NewDebugFrame(*this);
         ImGui::NewFrame();
 
-        if (m_impl->uiCallback)
+        if (m_impl->visible && m_impl->uiCallback)
             m_impl->uiCallback(*this);
 
         ImGui::Render();
@@ -184,11 +289,147 @@ namespace Singularity
 
     void Debug::ShowDemoWindow()
     {
-        if (!m_impl->initialized || !m_impl->context)
+        if (!m_impl->initialized || !m_impl->context || !m_impl->visible)
             return;
 
         ImGui::SetCurrentContext(m_impl->context);
         ImGui::ShowDemoWindow();
+    }
+
+    void Debug::Draw(Components::Component& component)
+    {
+        if (!m_impl->initialized || !m_impl->context || !m_impl->visible)
+            return;
+
+        ImGui::SetCurrentContext(m_impl->context);
+
+        const Reflection::TypeId componentTypeId = component.GetTypeId();
+        const Reflection::TypeInfo* typeInfo = Reflection::TypeRegistry::Get().Find(componentTypeId);
+        if (!typeInfo)
+            return;
+
+        ImGui::PushID(&component);
+        if (!ImGui::CollapsingHeader(typeInfo->name, ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            ImGui::PopID();
+            return;
+        }
+
+        typeInfo->ForEachProperty([this, &component](const Reflection::Property& property)
+        {
+            DrawProperty(component, property);
+        });
+
+        ImGui::PopID();
+    }
+
+    bool Debug::DrawProperty(Components::Component& component, const Reflection::Property& requestedProperty,
+        const Components::Component* defaults)
+    {
+        if (!m_impl->initialized || !m_impl->context || !m_impl->visible || component.IsDestroyed())
+            return false;
+
+        const Reflection::TypeInfo* type = Reflection::TypeRegistry::Get().Find(component.GetTypeId());
+        const Reflection::Property* registered = type && requestedProperty.name
+            ? type->FindProperty(requestedProperty.name) : nullptr;
+        if (!registered || registered->type != requestedProperty.type ||
+            registered->offset != requestedProperty.offset || registered->size != requestedProperty.size ||
+            registered->offset > type->size || registered->size > type->size - registered->offset)
+            return false;
+
+        const Reflection::Property& property = *registered;
+        if (Reflection::HasFlag(property.meta.flags, Reflection::PropertyFlags::Hidden))
+            return false;
+
+        auto value = Detail::ReadProperty(component, property);
+        if (!value)
+            return false;
+        const Detail::PropertyValue original = *value;
+
+        ImGui::SetCurrentContext(m_impl->context);
+        ImGui::PushID(&component);
+        ImGui::PushID(property.name);
+        ImGui::BeginGroup();
+        const bool readOnly = Reflection::HasFlag(property.meta.flags, Reflection::PropertyFlags::ReadOnly);
+        ImGui::BeginDisabled(readOnly);
+        ImGui::TextUnformatted(property.meta.displayName ? property.meta.displayName : property.name);
+
+        std::vector<AssetOption> assets;
+        if (property.type == Reflection::PropertyType::Asset)
+        {
+            const std::string_view assetType = property.meta.assetType ? property.meta.assetType : "";
+            if (m_impl->assetProvider)
+                assets = m_impl->assetProvider(assetType);
+            else if (assetType.empty() || assetType == "Mesh")
+            {
+                Scene::Scene* scene = m_impl->window->GetScene();
+                if (scene && Scene::Scene::IsAlive(scene))
+                {
+                    for (const auto& object : scene->GetGameObjects())
+                    {
+                        for (const auto& entry : object->GetComponents())
+                        {
+                            const auto* mesh = dynamic_cast<const Components::Mesh*>(entry.get());
+                            if (!mesh || mesh->IsDestroyed() || mesh->GetAssetId() == kInvalidAssetId)
+                                continue;
+                            const AssetId id = mesh->GetAssetId();
+                            const bool duplicate = std::any_of(assets.begin(), assets.end(),
+                                [id](const AssetOption& option) { return option.id == id; });
+                            if (!duplicate)
+                                assets.push_back({ id, mesh->GetSourcePath() });
+                        }
+                    }
+                }
+            }
+        }
+
+        const float resetWidth = ImGui::CalcTextSize("Reset").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+        ImGui::SetNextItemWidth(std::max(1.0f, ImGui::GetContentRegionAvail().x -
+            resetWidth - ImGui::GetStyle().ItemSpacing.x));
+        ImGuiTextFilter& filter = m_impl->propertyFilters[ImGui::GetID("filter")];
+        bool changed = Detail::DrawPropertyValue(property, *value, filter, assets);
+
+        ImGui::SameLine();
+        const bool matchingDefaults = defaults && defaults->GetTypeId() == component.GetTypeId();
+        ImGui::BeginDisabled(!matchingDefaults && !type->create);
+        if (ImGui::Button("Reset"))
+        {
+            std::unique_ptr<Components::Component> instance;
+            if (!matchingDefaults && type->create)
+                instance = type->create();
+            const Components::Component* source = matchingDefaults ? defaults : instance.get();
+            if (source)
+            {
+                if (const auto defaultValue = Detail::ReadProperty(*source, property))
+                {
+                    value = defaultValue;
+                    changed = true;
+                }
+            }
+        }
+        ImGui::EndDisabled();
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        if (property.meta.tooltip && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", property.meta.tooltip);
+        ImGui::PopID();
+        ImGui::PopID();
+
+        return changed && !readOnly && original != *value &&
+            Detail::WriteProperty(component, property, *value);
+    }
+
+    void Debug::DrawSceneHierarchy(Scene::Scene& scene)
+    {
+        for (const auto& gameObject : scene.GetGameObjects())
+        {
+            ImGui::PushID(gameObject.get());
+            if (ImGui::TreeNodeEx(gameObject->GetName().c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                ImGui::TreePop();
+            }
+            ImGui::PopID();
+        }
     }
 
     std::optional<Debug::TextureView> Debug::GetTexture(RenderTarget& target)

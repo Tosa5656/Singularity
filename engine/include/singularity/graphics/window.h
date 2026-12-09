@@ -38,6 +38,7 @@ namespace Singularity
         GraphicsAPI api = GraphicsAPI::None;
         bool resizable = true;
         bool high_dpi = true;
+        bool vsync = false;
     };
 
     struct SINGULARITY_EXPORT NativeWindowHandle

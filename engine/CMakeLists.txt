@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SingularityLib VERSION 0.4.0 LANGUAGES C CXX)
+project(SingularityLib VERSION 0.4.3 LANGUAGES C CXX)
 
 configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/include/singularity_info.h.in"
@@ -33,7 +33,8 @@ set(LIBRARY_SOURCES src/graphics/window.cpp
         src/core/application.cpp
         src/core/id.cpp
         src/reflection/type_registry.cpp
-        src/debug/debug.cpp)
+        src/debug/debug.cpp
+        src/debug/property_editor.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/shaders.cpp
         src/graphics/opengl/buffer.cpp

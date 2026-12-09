@@ -29,7 +29,8 @@ SINGULARITY_REGISTER_COMPONENT(Rotator, Singularity::Components::Component, Sing
 static void DrawRenderTargetUi(Debug& debug)
 {
     Window* window = debug.GetWindow();
-    debug.ShowDemoWindow();
+
+    Singularity::Scene::Scene* scene = window->GetScene();
 
     ImGui::SetNextWindowSize(ImVec2(440.0f, 320.0f), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Render Target"))
@@ -47,6 +48,7 @@ static void DrawRenderTargetUi(Debug& debug)
     }
 
     ImGui::Text("%ux%u", target->GetWidth(), target->GetHeight());
+    ImGui::TextDisabled("F1 - toggle debug UI");
 
     const std::optional<Debug::TextureView> texture = debug.GetTexture(*target);
     if (!texture)
@@ -62,6 +64,38 @@ static void DrawRenderTargetUi(Debug& debug)
     const ImVec2 uv1 = texture->flipVertically ? ImVec2(1.0f, 0.0f) : ImVec2(1.0f, 1.0f);
     ImGui::Image(static_cast<ImTextureID>(texture->id), ImVec2(width, height), uv0, uv1);
 
+    ImGui::End();
+
+    ImGui::SetNextWindowSize(ImVec2(440.0f, 320.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Components"))
+    {
+        ImGui::End();
+        return;
+    }
+
+    for (const auto& gameObject : scene->GetGameObjects())
+    {
+        ImGui::PushID(gameObject.get());
+        if (ImGui::TreeNodeEx(gameObject->GetName().c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            for (const auto& component : gameObject->GetComponents())
+            {
+                debug.Draw(*component);
+            }
+            ImGui::TreePop();
+        }
+        ImGui::PopID();
+    }
+
+    ImGui::End();
+
+    ImGui::SetNextWindowSize(ImVec2(440.0f, 320.0f), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Hierarchy"))
+    {
+        ImGui::End();
+        return;
+    }
+    debug.DrawSceneHierarchy(*scene);
     ImGui::End();
 }
 
@@ -116,13 +150,19 @@ static int RunApplication()
 
     const Result<void> openGlDebugInit = openGlDebug.Init(*window);
     if (openGlDebugInit)
+    {
         openGlDebug.SetUiCallback(DrawRenderTargetUi);
+        Utils::Logger::LogInfo("ImGui", "OpenGL layout: " + openGlDebug.GetLayoutPath());
+    }
     else
         Utils::Logger::LogError("ImGui", openGlDebugInit.GetError().GetMessage(), Utils::LoggerErrorType::NonCritical);
 
     const Result<void> vulkanDebugInit = vulkanDebug.Init(*window2);
     if (vulkanDebugInit)
+    {
         vulkanDebug.SetUiCallback(DrawRenderTargetUi);
+        Utils::Logger::LogInfo("ImGui", "Vulkan layout: " + vulkanDebug.GetLayoutPath());
+    }
     else
         Utils::Logger::LogError("ImGui", vulkanDebugInit.GetError().GetMessage(), Utils::LoggerErrorType::NonCritical);
 

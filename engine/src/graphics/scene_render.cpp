@@ -144,18 +144,6 @@ namespace Singularity
             }
         }
 
-        if (data.lights.empty())
-        {
-            static bool warned = false;
-            if (!warned)
-            {
-                Utils::Logger::LogWarning("Scene", "Scene has no active lights; using a default light");
-                warned = true;
-            }
-
-            data.lights.push_back(LightData{});
-        }
-
         for (const std::unique_ptr<Scene::GameObject>& gameObject : scene->GetGameObjects())
         {
             if (!gameObject || !gameObject->IsActive())

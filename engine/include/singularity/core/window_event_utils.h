@@ -18,6 +18,15 @@ namespace Singularity
             case SDL_EVENT_KEY_UP:
                 outID = event.key.windowID;
                 return true;
+            case SDL_EVENT_TEXT_INPUT:
+                outID = event.text.windowID;
+                return true;
+            case SDL_EVENT_TEXT_EDITING:
+                outID = event.edit.windowID;
+                return true;
+            case SDL_EVENT_TEXT_EDITING_CANDIDATES:
+                outID = event.edit_candidates.windowID;
+                return true;
             case SDL_EVENT_MOUSE_MOTION:
                 outID = event.motion.windowID;
                 return true;

@@ -66,6 +66,8 @@ namespace Singularity
             flags
         );
 
+        SDL_GL_SetSwapInterval(properties.vsync);
+
         if (!m_impl->handle)
         {
             throw std::runtime_error(std::string("Failed to create SDL3 window: ") + SDL_GetError());
