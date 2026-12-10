@@ -9,6 +9,7 @@
 #include <singularitylib_export.h>
 
 #include <singularity/core/id.h>
+#include <singularity/core/result.h>
 #include <singularity/reflection/type_id.h>
 
 namespace Singularity
@@ -48,6 +49,11 @@ namespace Singularity
 
             void SetName(const std::string& name);
             void SetActive(bool active);
+            [[nodiscard]] Result<void> SetParent(GameObject* parent, bool keepWorldTransform = false);
+            [[nodiscard]] GameObject* GetParent() const;
+            [[nodiscard]] const std::vector<GameObject*>& GetChildren() const;
+            [[nodiscard]] GameObject* GetChild(uint32_t index) const;
+            [[nodiscard]] bool IsDescendantOf(const GameObject& object) const;
 
             template<typename T>
             T* GetComponent() const;
@@ -56,6 +62,7 @@ namespace Singularity
 
             Components::Transform* GetTransform() const;
             bool IsActive() const;
+            [[nodiscard]] bool IsActiveSelf() const;
             bool IsDestroyed() const;
             Scene* GetScene() const;
 
@@ -79,6 +86,8 @@ namespace Singularity
             };
 
             void CleanupDestroyedComponents();
+            std::vector<GameObject*> CollectSubtree();
+            void RefreshSubtreeActivation();
 
             void SetScene(Scene* scene);
             void SetId(ObjectId id);
@@ -91,6 +100,8 @@ namespace Singularity
             bool m_destroyed = false;
             Scene* m_scene = nullptr;
             Components::Transform* m_transform = nullptr;
+            GameObject* m_parent = nullptr;
+            std::vector<GameObject*> m_children;
             std::vector<std::unique_ptr<Components::Component>> m_components;
         };
     }

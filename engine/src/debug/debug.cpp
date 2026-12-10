@@ -5,6 +5,7 @@
 #include <cctype>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -421,14 +422,92 @@ namespace Singularity
 
     void Debug::DrawSceneHierarchy(Scene::Scene& scene)
     {
-        for (const auto& gameObject : scene.GetGameObjects())
+        if (!m_impl->initialized || !m_impl->context || !m_impl->visible)
+            return;
+        ImGui::SetCurrentContext(m_impl->context);
+
+        struct HierarchyPayload
         {
-            ImGui::PushID(gameObject.get());
-            if (ImGui::TreeNodeEx(gameObject->GetName().c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+            Scene::Scene* scene;
+            ObjectId objectId;
+        };
+        std::optional<std::pair<ObjectId, ObjectId>> reparent;
+        auto acceptDrop = [&](ObjectId parentId)
+        {
+            if (ImGui::BeginDragDropTarget())
             {
+                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("Singularity.GameObject"))
+                {
+                    if (payload->DataSize == sizeof(HierarchyPayload))
+                    {
+                        const auto& object = *static_cast<const HierarchyPayload*>(payload->Data);
+                        if (object.scene == &scene)
+                            reparent = std::make_pair(object.objectId, parentId);
+                    }
+                }
+                ImGui::EndDragDropTarget();
+            }
+        };
+
+        ImGui::PushID(&scene);
+        ImGui::Selectable(std::format("Scene {}", scene.GetName()).c_str(), false);
+        acceptDrop(kInvalidObjectId);
+        std::unordered_set<ObjectId> drawn;
+        std::function<void(Scene::GameObject&)> drawObject = [&](Scene::GameObject& object)
+        {
+            if (object.IsDestroyed() || !drawn.insert(object.GetId()).second)
+                return;
+            const std::string id = std::to_string(object.GetId());
+            ImGui::PushID(id.c_str());
+            bool active = object.IsActiveSelf();
+            if (ImGui::Checkbox("##active", &active))
+                object.SetActive(active);
+            if (object.IsDestroyed())
+            {
+                ImGui::PopID();
+                return;
+            }
+            ImGui::SameLine();
+            const bool leaf = object.GetChildren().empty();
+            ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen;
+            if (leaf)
+                flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
+            if (!object.IsActive())
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            const bool open = ImGui::TreeNodeEx("##object", flags, "%s", object.GetName().c_str());
+            if (!object.IsActive())
+                ImGui::PopStyleColor();
+            if (ImGui::BeginDragDropSource())
+            {
+                const HierarchyPayload payload{ &scene, object.GetId() };
+                ImGui::SetDragDropPayload("Singularity.GameObject", &payload, sizeof(payload));
+                ImGui::TextUnformatted(object.GetName().c_str());
+                ImGui::EndDragDropSource();
+            }
+            acceptDrop(object.GetId());
+            if (open && !leaf)
+            {
+                const auto children = object.GetChildren();
+                for (Scene::GameObject* child : children)
+                    drawObject(*child);
                 ImGui::TreePop();
             }
             ImGui::PopID();
+        };
+        for (Scene::GameObject* root : scene.GetRootGameObjects())
+            drawObject(*root);
+        ImGui::PopID();
+
+        if (reparent)
+        {
+            Scene::GameObject* object = scene.GetGameObjectById(reparent->first);
+            Scene::GameObject* parent = scene.GetGameObjectById(reparent->second);
+            if (object)
+            {
+                const auto result = object->SetParent(parent, true);
+                if (!result)
+                    Utils::Logger::LogWarning("Hierarchy", result.GetError().GetMessage());
+            }
         }
     }
 

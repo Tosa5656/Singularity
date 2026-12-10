@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <unordered_set>
+#include <unordered_map>
 #include <utility>
 
 #include "singularity/components/component.h"
@@ -49,7 +50,8 @@ namespace Singularity
                 Json entry = Json::object();
                 entry["id"] = EncodeUInt64(object.GetId());
                 entry["name"] = object.GetName();
-                entry["active"] = object.IsActive();
+                entry["active"] = object.IsActiveSelf();
+                entry["parentId"] = object.GetParent() ? EncodeUInt64(object.GetParent()->GetId()) : Json(nullptr);
 
                 if (const Components::Transform* transform = object.GetTransform())
                 {
@@ -83,7 +85,8 @@ namespace Singularity
                 if (version == root.end() || !version->is_number_unsigned())
                     return Error(ErrorCode::InvalidDocument, "formatVersion must be an unsigned integer");
 
-                if (version->get<std::uint64_t>() != SceneSerializer::kFormatVersion)
+                const auto formatVersion = version->get<std::uint64_t>();
+                if (formatVersion != 1 && formatVersion != SceneSerializer::kFormatVersion)
                     return Error(ErrorCode::UnsupportedVersion, "Unsupported format version " + version->dump());
 
                 const auto sceneName = root.find("name");
@@ -95,6 +98,7 @@ namespace Singularity
                     return Error(ErrorCode::InvalidDocument, "objects must be an array");
 
                 std::unordered_set<ObjectId> objectIds;
+                std::unordered_map<ObjectId, ObjectId> parents;
 
                 for (const Json& entry : *objects)
                 {
@@ -110,6 +114,8 @@ namespace Singularity
                         return Error(ErrorCode::InvalidDocument, "Object active flag must be a boolean");
 
                     const auto id = entry.find("id");
+                    if (formatVersion >= 2 && id == entry.end())
+                        return Error(ErrorCode::InvalidDocument, "Object id is required");
                     if (id != entry.end())
                     {
                         const std::optional<ObjectId> objectId = DecodeObjectId(*id);
@@ -118,6 +124,17 @@ namespace Singularity
 
                         if (!objectIds.insert(*objectId).second)
                             return Error(ErrorCode::Duplicate, "Duplicate object id " + std::to_string(*objectId));
+                    }
+
+                    const auto parent = entry.find("parentId");
+                    if (formatVersion >= 2 && parent == entry.end())
+                        return Error(ErrorCode::InvalidDocument, "Object parentId is required");
+                    if (parent != entry.end() && !parent->is_null())
+                    {
+                        const auto parentId = DecodeObjectId(*parent);
+                        if (!parentId || id == entry.end())
+                            return Error(ErrorCode::InvalidDocument, "parentId must reference an object id or be null");
+                        parents.emplace(*DecodeObjectId(*id), *parentId);
                     }
 
                     const auto transform = entry.find("transform");
@@ -158,6 +175,30 @@ namespace Singularity
                     }
                 }
 
+                for (const auto& [objectId, parentId] : parents)
+                {
+                    if (objectId == parentId)
+                        return Error(ErrorCode::InvalidDocument, "An object cannot be its own parent");
+                    if (!objectIds.contains(parentId))
+                        return Error(ErrorCode::InvalidDocument, "Unknown parent id " + std::to_string(parentId));
+                }
+                std::unordered_map<ObjectId, uint8_t> states;
+                for (ObjectId id : objectIds)
+                {
+                    std::vector<ObjectId> path;
+                    ObjectId current = id;
+                    while (current != kInvalidObjectId && states[current] != 2)
+                    {
+                        if (states[current] == 1)
+                            return Error(ErrorCode::InvalidDocument, "Object hierarchy contains a cycle");
+                        states[current] = 1;
+                        path.push_back(current);
+                        const auto parent = parents.find(current);
+                        current = parent != parents.end() ? parent->second : kInvalidObjectId;
+                    }
+                    for (ObjectId visited : path)
+                        states[visited] = 2;
+                }
                 return {};
             }
 
@@ -167,6 +208,13 @@ namespace Singularity
                 {
                     if (!object || object->IsDestroyed())
                         continue;
+
+                    if (const Scene::GameObject* parent = object->GetParent())
+                    {
+                        if (parent->IsDestroyed() || parent->GetScene() != &scene ||
+                            scene.GetGameObjectById(parent->GetId()) != parent)
+                            return Error(ErrorCode::InvalidDocument, "Object parent does not belong to the scene");
+                    }
 
                     for (const std::unique_ptr<Components::Component>& component : object->GetComponents())
                     {
@@ -200,7 +248,7 @@ namespace Singularity
             root["name"] = scene.GetName();
 
             Json objects = Json::array();
-            for (const std::unique_ptr<Scene::GameObject>& object : scene.GetGameObjects())
+            for (const Scene::GameObject* object : scene.GetHierarchyGameObjects())
             {
                 if (!object || object->IsDestroyed())
                     continue;
@@ -212,7 +260,7 @@ namespace Singularity
             return root.dump(4, ' ', false, Json::error_handler_t::replace);
         }
 
-        Result<void> SceneSerializer::Deserialize(std::string_view document, Scene::Scene& scene)
+        Result<void> SceneSerializer::Deserialize(std::string_view document, Scene::Scene& target)
         {
             if (document.empty())
                 return Error(ErrorCode::ParseFailed, "Document is empty");
@@ -225,14 +273,16 @@ namespace Singularity
             if (validation)
                 return validation;
 
-            for (const std::unique_ptr<Scene::GameObject>& object : scene.GetGameObjects())
+            for (const std::unique_ptr<Scene::GameObject>& object : target.GetGameObjects())
             {
                 if (object && !object->IsDestroyed())
                     return Error(ErrorCode::InvalidArgument, "Target scene must be empty");
             }
 
-            scene.SetName(root.value("name", scene.GetName()));
+            Scene::Scene scene(root.value("name", target.GetName()));
 
+            std::vector<Scene::GameObject*> objects;
+            objects.reserve(root.at("objects").size());
             for (const Json& entry : root.at("objects"))
             {
                 const auto id = entry.find("id");
@@ -245,6 +295,11 @@ namespace Singularity
                     : scene.CreateGameObject(name);
                 if (!object)
                     return Error(ErrorCode::Failed, "Failed to create game object '" + name + "'");
+                objects.push_back(object);
+
+                const auto active = entry.find("active");
+                if (active != entry.end())
+                    object->SetActive(active->get<bool>());
 
                 const auto transform = entry.find("transform");
                 if (transform != entry.end())
@@ -252,7 +307,25 @@ namespace Singularity
                     if (Components::Transform* objectTransform = object->GetTransform())
                         objectTransform->Deserialize(*transform);
                 }
+            }
 
+            size_t index = 0;
+            for (const Json& entry : root.at("objects"))
+            {
+                Scene::GameObject* object = objects[index++];
+                const auto parent = entry.find("parentId");
+                if (parent != entry.end() && !parent->is_null())
+                {
+                    const auto result = object->SetParent(scene.GetGameObjectById(*DecodeObjectId(*parent)));
+                    if (!result)
+                        return result.GetError();
+                }
+            }
+
+            index = 0;
+            for (const Json& entry : root.at("objects"))
+            {
+                Scene::GameObject* object = objects[index++];
                 const auto components = entry.find("components");
                 if (components != entry.end())
                 {
@@ -285,11 +358,9 @@ namespace Singularity
                     }
                 }
 
-                const auto active = entry.find("active");
-                if (active != entry.end())
-                    object->SetActive(active->get<bool>());
             }
 
+            target.AdoptObjects(scene);
             return {};
         }
 

@@ -1,6 +1,5 @@
 #include "singularity/components/transform.h"
 
-#include <algorithm>
 #include <cmath>
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -8,6 +7,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 #include <singularity/serialization/value.h>
+#include <singularity/scene/gameobject.h>
 
 namespace Singularity
 {
@@ -30,32 +30,11 @@ namespace Singularity
             , m_localRotation(1.0f, 0.0f, 0.0f, 0.0f)
             , m_localScale(1.0f)
             , m_worldMatrix(1.0f)
-            , m_parent(nullptr)
-            , m_children()
             , m_isDirty(true)
         {
         }
 
-        Transform::~Transform()
-        {
-            if (m_parent)
-            {
-                auto& siblings = m_parent->m_children;
-                auto it = std::find(siblings.begin(), siblings.end(), this);
-                if (it != siblings.end()) siblings.erase(it);
-                m_parent = nullptr;
-            }
-
-            for (Transform* child : m_children)
-            {
-                if (child)
-                {
-                    child->m_parent = nullptr;
-                    child->SetDirty();
-                }
-            }
-            m_children.clear();
-        }
+        Transform::~Transform() = default;
 
         void Transform::SetLocalPosition(const glm::vec3& position)
         {
@@ -84,10 +63,10 @@ namespace Singularity
 
         void Transform::SetWorldPosition(const glm::vec3& position)
         {
-            if (m_parent)
+            if (const Transform* parent = GetParent())
             {
                 const glm::vec3 localPosition =
-                    glm::vec3(glm::inverse(m_parent->GetWorldMatrix()) * glm::vec4(position, 1.0f));
+                    glm::vec3(glm::inverse(parent->GetWorldMatrix()) * glm::vec4(position, 1.0f));
                 SetLocalPosition(localPosition);
                 return;
             }
@@ -103,44 +82,10 @@ namespace Singularity
             SetDirty();
         }
 
-        void Transform::SetParent(Transform* newParent)
+        void Transform::SetWorldRotation(const glm::quat& rotation)
         {
-            if (newParent == this || newParent == m_parent) return;
-
-            for (Transform* ancestor = newParent; ancestor; ancestor = ancestor->m_parent)
-            {
-                if (ancestor == this) return;
-            }
-
-            if (m_parent)
-            {
-                auto& siblings = m_parent->m_children;
-                auto it = std::find(siblings.begin(), siblings.end(), this);
-                if (it != siblings.end()) siblings.erase(it);
-                m_parent = nullptr;
-            }
-
-            m_parent = newParent;
-
-            if (m_parent)
-            {
-                m_parent->m_children.push_back(this);
-            }
-
-            SetDirty();
-        }
-
-        void Transform::AddChild(Transform* child)
-        {
-            if (!child || child == this) return;
-            child->SetParent(this);
-        }
-
-        void Transform::RemoveChild(uint32_t index)
-        {
-            if (index >= m_children.size()) return;
-
-            m_children[index]->SetParent(nullptr);
+            const Transform* parent = GetParent();
+            SetLocalRotation(parent ? glm::inverse(parent->GetWorldRotation()) * rotation : rotation);
         }
 
         void Transform::Translate(const glm::vec3& delta)
@@ -175,17 +120,7 @@ namespace Singularity
 
             const glm::mat4 look = glm::inverse(glm::lookAt(position, target, safeUp));
 
-            if (m_parent)
-            {
-                const glm::quat parentWorldRotation = glm::normalize(glm::quat_cast(m_parent->GetWorldMatrix()));
-                m_localRotation = glm::normalize(glm::inverse(parentWorldRotation) * glm::quat_cast(look));
-            }
-            else
-            {
-                m_localRotation = glm::normalize(glm::quat_cast(look));
-            }
-
-            SetDirty();
+            SetWorldRotation(glm::quat_cast(look));
         }
 
         const glm::vec3& Transform::GetLocalPosition() const
@@ -209,6 +144,12 @@ namespace Singularity
             return glm::vec3(m_worldMatrix[3]);
         }
 
+        glm::quat Transform::GetWorldRotation() const
+        {
+            const Transform* parent = GetParent();
+            return parent ? glm::normalize(parent->GetWorldRotation() * m_localRotation) : m_localRotation;
+        }
+
         const glm::mat4& Transform::GetWorldMatrix() const
         {
             UpdateMatrices();
@@ -217,36 +158,41 @@ namespace Singularity
 
         Transform* Transform::GetParent() const
         {
-            return m_parent;
+            const Scene::GameObject* parent = m_gameObject ? m_gameObject->GetParent() : nullptr;
+            return parent ? parent->GetTransform() : nullptr;
         }
 
-        const std::vector<Transform*>& Transform::GetChildren() const
+        std::vector<Transform*> Transform::GetChildren() const
         {
-            return m_children;
+            std::vector<Transform*> children;
+            if (m_gameObject)
+            {
+                children.reserve(m_gameObject->GetChildren().size());
+                for (const Scene::GameObject* child : m_gameObject->GetChildren())
+                    children.push_back(child->GetTransform());
+            }
+            return children;
         }
 
         const Transform* Transform::GetChild(uint32_t index) const
         {
-            if (index >= m_children.size()) return nullptr;
-            return m_children[index];
+            const Scene::GameObject* child = m_gameObject ? m_gameObject->GetChild(index) : nullptr;
+            return child ? child->GetTransform() : nullptr;
         }
 
         glm::vec3 Transform::GetForward() const
         {
-            UpdateMatrices();
-            return SafeNormalize(glm::vec3(m_worldMatrix[2]) * -1.0f, glm::vec3(0.0f, 0.0f, -1.0f));
+            return GetWorldRotation() * glm::vec3(0.0f, 0.0f, -1.0f);
         }
 
         glm::vec3 Transform::GetUp() const
         {
-            UpdateMatrices();
-            return SafeNormalize(glm::vec3(m_worldMatrix[1]), glm::vec3(0.0f, 1.0f, 0.0f));
+            return GetWorldRotation() * glm::vec3(0.0f, 1.0f, 0.0f);
         }
 
         glm::vec3 Transform::GetRight() const
         {
-            UpdateMatrices();
-            return SafeNormalize(glm::vec3(m_worldMatrix[0]), glm::vec3(1.0f, 0.0f, 0.0f));
+            return GetWorldRotation() * glm::vec3(1.0f, 0.0f, 0.0f);
         }
 
         glm::vec3 Transform::TransformPoint(const glm::vec3& point) const
@@ -292,30 +238,22 @@ namespace Singularity
         void Transform::SetDirty()
         {
             m_isDirty = true;
-
-            for (Transform* child : m_children)
-            {
-                child->SetDirty();
-            }
         }
 
         void Transform::UpdateMatrices() const
         {
-            if (!m_isDirty) return;
+            const Transform* parent = GetParent();
+            const glm::mat4* parentWorld = parent ? &parent->GetWorldMatrix() : nullptr;
+            const uint64_t parentRevision = parent ? parent->m_worldRevision : 0;
+            if (!m_isDirty && m_parentRevision == parentRevision) return;
 
             const glm::mat4 localMatrix = glm::translate(glm::mat4(1.0f), m_localPosition)
                                         * glm::mat4_cast(m_localRotation)
                                         * glm::scale(glm::mat4(1.0f), m_localScale);
 
-            if (m_parent)
-            {
-                m_worldMatrix = m_parent->GetWorldMatrix() * localMatrix;
-            }
-            else
-            {
-                m_worldMatrix = localMatrix;
-            }
-
+            m_worldMatrix = parentWorld ? *parentWorld * localMatrix : localMatrix;
+            m_parentRevision = parentRevision;
+            ++m_worldRevision;
             m_isDirty = false;
         }
 

@@ -73,19 +73,26 @@ static void DrawRenderTargetUi(Debug& debug)
         return;
     }
 
-    for (const auto& gameObject : scene->GetGameObjects())
+    std::function<void(GameObject&)> drawObject = [&](GameObject& gameObject)
     {
-        ImGui::PushID(gameObject.get());
-        if (ImGui::TreeNodeEx(gameObject->GetName().c_str(), ImGuiTreeNodeFlags_DefaultOpen))
+        if (gameObject.IsDestroyed())
+            return;
+        ImGui::PushID(&gameObject);
+        if (ImGui::TreeNodeEx(gameObject.GetName().c_str(), ImGuiTreeNodeFlags_DefaultOpen))
         {
-            for (const auto& component : gameObject->GetComponents())
+            for (const auto& component : gameObject.GetComponents())
             {
                 debug.Draw(*component);
             }
+            const auto children = gameObject.GetChildren();
+            for (GameObject* child : children)
+                drawObject(*child);
             ImGui::TreePop();
         }
         ImGui::PopID();
-    }
+    };
+    for (GameObject* root : scene->GetRootGameObjects())
+        drawObject(*root);
 
     ImGui::End();
 
@@ -194,17 +201,20 @@ static int RunApplication()
 
     if (!loadedFromFile)
     {
-        GameObject* cameraObject = scene.CreateGameObject("Camera");
+        GameObject* cameras = scene.CreateGameObject("Cameras");
+        GameObject* lights = scene.CreateGameObject("Lights");
+        GameObject* geometry = scene.CreateGameObject("Geometry");
+        GameObject* cameraObject = scene.CreateGameObject("Camera", cameras);
         cameraObject->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 2.0f, 7.0f));
         Camera* camera = cameraObject->AddComponent<Camera>();
         camera->SetLookAt(glm::vec3(0.0f, 1.0f, 0.0f));
 
-        GameObject* cameraBObject = scene.CreateGameObject("Camera B");
+        GameObject* cameraBObject = scene.CreateGameObject("Camera B", cameras);
         cameraBObject->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 2.0f, -7.0f));
         Camera* cameraB = cameraBObject->AddComponent<Camera>();
         cameraB->SetLookAt(glm::vec3(0.0f, 1.0f, 0.0f));
 
-        GameObject* sunObject = scene.CreateGameObject("Sun");
+        GameObject* sunObject = scene.CreateGameObject("Sun", lights);
         sunObject->GetTransform()->SetLocalRotationEuler(glm::vec3(-55.0f, -35.0f, 0.0f));
         Light* sun = sunObject->AddComponent<Light>();
         sun->SetType(LightType::Directional);
@@ -212,7 +222,7 @@ static int RunApplication()
         sun->SetIntensity(1.1f);
         sun->SetAmbient(glm::vec3(0.12f));
 
-        GameObject* lampObject = scene.CreateGameObject("Lamp");
+        GameObject* lampObject = scene.CreateGameObject("Lamp", lights);
         lampObject->GetTransform()->SetLocalPosition(glm::vec3(3.5f, 3.0f, 2.0f));
         Light* lamp = lampObject->AddComponent<Light>();
         lamp->SetType(Singularity::LightType::Point);
@@ -235,7 +245,7 @@ static int RunApplication()
             return 1;
         }
 
-        GameObject* ground = scene.CreateGameObject("Ground");
+        GameObject* ground = scene.CreateGameObject("Ground", geometry);
         ground->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 0.0f, 0.0f));
         MeshRenderer* groundRenderer = ground->AddComponent<MeshRenderer>();
         groundRenderer->SetMesh(planeMesh);
@@ -259,7 +269,7 @@ static int RunApplication()
 
         for (int index = 0; index < 3; ++index)
         {
-            GameObject* cube = scene.CreateGameObject("Cube");
+            GameObject* cube = scene.CreateGameObject("Cube", geometry);
             cube->GetTransform()->SetLocalPosition(positions[index]);
             MeshRenderer* renderer = cube->AddComponent<MeshRenderer>();
             renderer->SetMesh(cubeMesh);

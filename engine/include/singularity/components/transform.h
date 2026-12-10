@@ -27,10 +27,7 @@ namespace Singularity
             void SetLocalRotation(const glm::quat& rotation);
             void SetLocalRotationEuler(const glm::vec3& eulerAngles);
             void SetLocalScale(const glm::vec3& scale);
-            void SetParent(Transform* newParent);
-            void AddChild(Transform* child);
-
-            void RemoveChild(uint32_t index);
+            void SetWorldRotation(const glm::quat& rotation);
 
             void Translate(const glm::vec3& delta);
             void Rotate(const glm::quat& deltaRotation);
@@ -44,9 +41,10 @@ namespace Singularity
             const glm::quat& GetLocalRotation() const;
             const glm::vec3& GetLocalScale() const;
             glm::vec3 GetWorldPosition() const;
+            glm::quat GetWorldRotation() const;
             const glm::mat4& GetWorldMatrix() const;
             Transform* GetParent() const;
-            const std::vector<Transform*>& GetChildren() const;
+            std::vector<Transform*> GetChildren() const;
             const Transform* GetChild(uint32_t index) const;
             glm::vec3 GetForward() const;
             glm::vec3 GetUp() const;
@@ -57,6 +55,7 @@ namespace Singularity
 
             SINGULARITY_DECLARE_COMPONENT(Transform, "Singularity.Components.Transform")
         private:
+            friend class Scene::GameObject;
             void SetDirty();
             void UpdateMatrices() const;
 
@@ -66,10 +65,9 @@ namespace Singularity
 
             mutable glm::mat4 m_worldMatrix;
 
-            Transform* m_parent;
-            std::vector<Transform*> m_children;
-
             mutable bool m_isDirty;
+            mutable uint64_t m_worldRevision = 0;
+            mutable uint64_t m_parentRevision = 0;
         };
     }
 }

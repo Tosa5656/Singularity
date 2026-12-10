@@ -12,6 +12,11 @@
 
 namespace Singularity
 {
+    namespace Serialization
+    {
+        class SceneSerializer;
+    }
+
     namespace Components
     {
         class Camera;
@@ -29,8 +34,8 @@ namespace Singularity
 
             ~Scene();
 
-            GameObject* CreateGameObject(const std::string& name = "GameObject");
-            GameObject* CreateGameObject(ObjectId id, const std::string& name);
+            GameObject* CreateGameObject(const std::string& name = "GameObject", GameObject* parent = nullptr);
+            GameObject* CreateGameObject(ObjectId id, const std::string& name, GameObject* parent = nullptr);
 
             bool RemoveGameObject(GameObject* gameObject);
 
@@ -52,14 +57,18 @@ namespace Singularity
             [[nodiscard]] GameObject* GetGameObject(const std::string& name) const;
             [[nodiscard]] GameObject* GetGameObjectById(ObjectId id) const;
             [[nodiscard]] const std::vector<std::unique_ptr<GameObject>>& GetGameObjects() const;
+            [[nodiscard]] std::vector<GameObject*> GetRootGameObjects() const;
+            [[nodiscard]] std::vector<GameObject*> GetHierarchyGameObjects() const;
 
             [[nodiscard]] uint32_t GetGameObjectCount() const;
 
             static bool IsAlive(const Scene* scene);
         private:
             friend class GameObject;
+            friend class Serialization::SceneSerializer;
 
             void EnsureInitialized();
+            void AdoptObjects(Scene& source);
             void CleanupDestroyedObjects();
             void NotifyComponentRemoved(Components::Component* component);
 
@@ -69,6 +78,7 @@ namespace Singularity
             Components::Camera* m_activeCamera = nullptr;
             bool m_awake = false;
             bool m_started = false;
+            bool m_destroying = false;
             uint32_t m_updateDepth = 0;
             float m_interpolationAlpha = 0.0f;
         };

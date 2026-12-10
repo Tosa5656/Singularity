@@ -20,7 +20,7 @@ namespace Singularity
         class SINGULARITY_EXPORT SceneSerializer
         {
         public:
-            static constexpr std::uint32_t kFormatVersion = 1;
+            static constexpr std::uint32_t kFormatVersion = 2;
 
             [[nodiscard]] static Result<std::string> Serialize(const Scene::Scene& scene);
             [[nodiscard]] static Result<void> Deserialize(std::string_view document, Scene::Scene& scene);

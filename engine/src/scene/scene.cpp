@@ -47,17 +47,24 @@ namespace Singularity
 
         Scene::~Scene()
         {
+            m_destroying = true;
             AliveScenes().erase(this);
             m_activeCamera = nullptr;
+            for (const auto& object : m_gameObjects)
+                object->Destroy();
             m_gameObjects.clear();
         }
 
-        GameObject* Scene::CreateGameObject(const std::string& name)
+        GameObject* Scene::CreateGameObject(const std::string& name, GameObject* parent)
         {
+            if (m_destroying || (parent && (parent->GetScene() != this || parent->IsDestroyed())))
+                return nullptr;
             UpdateScope scope(m_updateDepth);
             auto gameObject = std::make_unique<GameObject>(name);
             GameObject* raw = gameObject.get();
             raw->SetScene(this);
+            if (parent && !raw->SetParent(parent))
+                return nullptr;
             m_objectIndex.emplace(raw->GetId(), raw);
             m_gameObjects.push_back(std::move(gameObject));
 
@@ -69,10 +76,12 @@ namespace Singularity
             return raw;
         }
 
-        GameObject* Scene::CreateGameObject(ObjectId id, const std::string& name)
+        GameObject* Scene::CreateGameObject(ObjectId id, const std::string& name, GameObject* parent)
         {
+            if (m_destroying || (parent && (parent->GetScene() != this || parent->IsDestroyed())))
+                return nullptr;
             if (id == kInvalidObjectId)
-                return CreateGameObject(name);
+                return CreateGameObject(name, parent);
 
             auto existing = m_objectIndex.find(id);
             if (existing != m_objectIndex.end())
@@ -82,7 +91,7 @@ namespace Singularity
                     Utils::Logger::LogError("Scene",
                         "Duplicate GameObject id " + std::to_string(id) + " while creating '" + name + "'",
                         Utils::LoggerErrorType::NonCritical);
-                    return CreateGameObject(name);
+                    return CreateGameObject(name, parent);
                 }
 
                 m_objectIndex.erase(existing);
@@ -95,6 +104,8 @@ namespace Singularity
             GameObject* raw = gameObject.get();
             raw->SetId(id);
             raw->SetScene(this);
+            if (parent && !raw->SetParent(parent))
+                return nullptr;
             m_objectIndex.emplace(id, raw);
             m_gameObjects.push_back(std::move(gameObject));
 
@@ -129,10 +140,10 @@ namespace Singularity
             if (m_awake) return;
 
             m_awake = true;
-            for (size_t index = 0; index < m_gameObjects.size(); ++index)
+            for (GameObject* object : GetHierarchyGameObjects())
             {
-                if (m_gameObjects[index])
-                    m_gameObjects[index]->Awake();
+                if (!object->IsDestroyed())
+                    object->Awake();
             }
         }
 
@@ -143,10 +154,10 @@ namespace Singularity
             if (!m_awake) Awake();
 
             m_started = true;
-            for (size_t index = 0; index < m_gameObjects.size(); ++index)
+            for (GameObject* object : GetHierarchyGameObjects())
             {
-                if (m_gameObjects[index])
-                    m_gameObjects[index]->Start();
+                if (!object->IsDestroyed())
+                    object->Start();
             }
         }
 
@@ -156,9 +167,8 @@ namespace Singularity
                 UpdateScope scope(m_updateDepth);
                 EnsureInitialized();
 
-                for (size_t index = 0; index < m_gameObjects.size(); ++index)
+                for (GameObject* gameObject : GetHierarchyGameObjects())
                 {
-                    GameObject* gameObject = m_gameObjects[index].get();
                     if (gameObject && gameObject->IsActive())
                         gameObject->Update(deltaTime);
                 }
@@ -173,9 +183,8 @@ namespace Singularity
                 UpdateScope scope(m_updateDepth);
                 EnsureInitialized();
 
-                for (size_t index = 0; index < m_gameObjects.size(); ++index)
+                for (GameObject* gameObject : GetHierarchyGameObjects())
                 {
-                    GameObject* gameObject = m_gameObjects[index].get();
                     if (gameObject && gameObject->IsActive())
                         gameObject->FixedUpdate(fixedDeltaTime);
                 }
@@ -198,7 +207,9 @@ namespace Singularity
             {
                 if (m_gameObjects[index]->IsDestroyed())
                 {
-                    m_objectIndex.erase(m_gameObjects[index]->GetId());
+                    const auto entry = m_objectIndex.find(m_gameObjects[index]->GetId());
+                    if (entry != m_objectIndex.end() && entry->second == m_gameObjects[index].get())
+                        m_objectIndex.erase(entry);
                     removed.push_back(std::move(m_gameObjects[index]));
                 }
             }
@@ -211,6 +222,28 @@ namespace Singularity
                 Awake();
             if (!m_started)
                 Start();
+        }
+
+        void Scene::AdoptObjects(Scene& source)
+        {
+            UpdateScope scope(m_updateDepth);
+            m_gameObjects.clear();
+            m_objectIndex.clear();
+            m_name = std::move(source.m_name);
+            m_gameObjects = std::move(source.m_gameObjects);
+            m_objectIndex = std::move(source.m_objectIndex);
+            m_activeCamera = source.m_activeCamera;
+            source.m_activeCamera = nullptr;
+            for (const auto& object : m_gameObjects)
+                object->SetScene(this);
+            const auto objects = GetHierarchyGameObjects();
+            for (GameObject* object : objects)
+            {
+                if (m_awake)
+                    object->Awake();
+                if (m_started)
+                    object->Start();
+            }
         }
 
         void Scene::SetName(const std::string& name)
@@ -254,7 +287,7 @@ namespace Singularity
                 return nullptr;
 
             Components::Component* component = m_activeCamera;
-            if (component->IsDestroyed() || !component->GetGameObject() || component->GetGameObject()->GetScene() != this)
+            if (component->IsDestroyed() || !component->IsActive() || !component->GetGameObject() || component->GetGameObject()->GetScene() != this)
                 return nullptr;
 
             return m_activeCamera;
@@ -302,9 +335,40 @@ namespace Singularity
             return m_gameObjects;
         }
 
+        std::vector<GameObject*> Scene::GetRootGameObjects() const
+        {
+            std::vector<GameObject*> roots;
+            for (const auto& object : m_gameObjects)
+            {
+                if (!object->IsDestroyed() && !object->GetParent())
+                    roots.push_back(object.get());
+            }
+            return roots;
+        }
+
+        std::vector<GameObject*> Scene::GetHierarchyGameObjects() const
+        {
+            std::vector<GameObject*> objects;
+            objects.reserve(m_gameObjects.size());
+            const auto roots = GetRootGameObjects();
+            std::vector<GameObject*> pending(roots.rbegin(), roots.rend());
+            while (!pending.empty())
+            {
+                GameObject* object = pending.back();
+                pending.pop_back();
+                if (object->IsDestroyed())
+                    continue;
+                objects.push_back(object);
+                const auto& children = object->GetChildren();
+                pending.insert(pending.end(), children.rbegin(), children.rend());
+            }
+            return objects;
+        }
+
         uint32_t Scene::GetGameObjectCount() const
         {
-            return static_cast<uint32_t>(m_gameObjects.size());
+            return static_cast<uint32_t>(std::count_if(m_gameObjects.begin(), m_gameObjects.end(),
+                [](const auto& object) { return !object->IsDestroyed(); }));
         }
 
         bool Scene::IsAlive(const Scene* scene)
