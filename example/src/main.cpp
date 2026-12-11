@@ -112,7 +112,13 @@ static int RunApplication()
     applicationProperties.title = "Example Game";
     applicationProperties.version = Version(0, 3, 4);
 
-    Application application(applicationProperties);
+    LoggerSetupInfo loggerSetupInfo;
+    loggerSetupInfo.applicationName = "Example Game";
+    loggerSetupInfo.useConsoleWrite = true;
+    loggerSetupInfo.useFileWrite = true;
+    loggerSetupInfo.useMessageBoxes = false;
+
+    Application application(applicationProperties, loggerSetupInfo);
 
     RenderTargetCreateInfo openGlTargetInfo;
     openGlTargetInfo.width = 1280;

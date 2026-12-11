@@ -3,11 +3,11 @@
 #include <cstdint>
 #include <string>
 
-#include <singularity/components/component.h>
-#include <singularity/core/application.h>
+#include <singularity/singularity.h>
 
 using namespace Singularity;
 using namespace Singularity::Input;
+using namespace Singularity::Utils;
 
 class AppController final : public Components::Component
 {
@@ -39,6 +39,9 @@ public:
 
         if (input->IsPressed(KeyCode::RightBracket))
             m_application.GetLoop().SetTimeScale(time.GetTimeScale() + 0.1f);
+
+        if (input->IsPressed(KeyCode::E))
+            Logger::LogError("Example Game", "Test critical error", LoggerErrorType::Critical);
     }
 
 private:

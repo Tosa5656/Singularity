@@ -13,6 +13,7 @@ namespace Singularity
         LoggerSetupInfo Logger::m_setupInfo;
         std::ofstream Logger::m_logFile;
         std::mutex Logger::m_mutex;
+        std::vector<LogEntry> Logger::m_entries;
 
         void Logger::Setup(LoggerSetupInfo setupInfo)
         {
@@ -59,10 +60,16 @@ namespace Singularity
             }
         }
 
+        void Logger::ClearEntries()
+        {
+            m_entries.clear();
+        }
+
         void Logger::WriteLog(const std::string& level, const std::string& sender, const std::string& message, uint32_t sdlBoxFlag, bool allowMessageBox)
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             std::string formattedMessage = "[" + GetCurrentTimestamp() + "] [" + level + "] [" + sender + "]: " + message;
+            m_entries.push_back(LogEntry(level, sender, message));
 
             if (m_setupInfo.useConsoleWrite)
                 std::cout << formattedMessage << std::endl;
@@ -77,7 +84,7 @@ namespace Singularity
             {
                 std::string title = m_setupInfo.applicationName + " - " + level;
                 std::string body = sender + "\n" + message;
-                SDL_ShowSimpleMessageBox(sdlBoxFlag, title.c_str(), body.c_str(), nullptr);
+                ShowMessageBox(title, body, sdlBoxFlag);
             }
         }
 
@@ -96,6 +103,11 @@ namespace Singularity
             std::ostringstream ss;
             ss << std::put_time(&buf, "%Y-%m-%d %H:%M:%S");
             return ss.str();
+        }
+
+        void Logger::ShowMessageBox(const std::string &title, const std::string &message, const uint32_t boxFlag)
+        {
+            SDL_ShowSimpleMessageBox(boxFlag, title.c_str(), message.c_str(), nullptr);
         }
     }
 }
