@@ -54,6 +54,79 @@ namespace Singularity
             path += ".ini";
             return path;
         }
+
+        std::string ToLower(std::string_view text)
+        {
+            std::string result(text);
+            std::transform(result.begin(), result.end(), result.begin(),
+                [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+            return result;
+        }
+
+        std::string ToSingleLine(std::string_view text)
+        {
+            std::string result(text);
+            for (char& character : result)
+            {
+                if (character == '\n' || character == '\r' || character == '\t')
+                    character = ' ';
+            }
+            return result;
+        }
+
+        ImU32 LogLevelColor(const std::string& level)
+        {
+            if (level == "WARNING")
+                return IM_COL32(224, 178, 72, 255);
+            if (level == "ERROR")
+                return IM_COL32(235, 96, 96, 255);
+            if (level == "CRITICAL ERROR")
+                return IM_COL32(255, 70, 150, 255);
+            return IM_COL32(180, 206, 230, 255);
+        }
+
+        int LogLevelRank(const std::string& level)
+        {
+            if (level == "WARNING")
+                return 1;
+            if (level == "ERROR")
+                return 2;
+            if (level == "CRITICAL ERROR")
+                return 3;
+            return 0;
+        }
+
+        void DrawLoggerText(std::string_view text, const std::string& loweredQuery)
+        {
+            const ImVec2 origin = ImGui::GetCursorScreenPos();
+            const float lineHeight = ImGui::GetTextLineHeight();
+            const float width = ImGui::GetContentRegionAvail().x;
+            if (width <= 0.0f)
+                return;
+
+            ImGui::PushClipRect(origin, ImVec2(origin.x + width, origin.y + lineHeight), true);
+            ImGui::TextUnformatted(text.data(), text.data() + text.size());
+
+            if (!loweredQuery.empty())
+            {
+                const std::string lowered = ToLower(text);
+                ImDrawList* drawList = ImGui::GetWindowDrawList();
+                size_t offset = 0;
+                while ((offset = lowered.find(loweredQuery, offset)) != std::string::npos)
+                {
+                    const float start = ImGui::CalcTextSize(text.data(), text.data() + offset).x;
+                    const float end = ImGui::CalcTextSize(
+                        text.data(), text.data() + offset + loweredQuery.size()).x;
+                    drawList->AddRectFilled(
+                        ImVec2(origin.x + start, origin.y),
+                        ImVec2(origin.x + end, origin.y + lineHeight),
+                        IM_COL32(255, 190, 70, 80));
+                    offset += loweredQuery.size();
+                }
+            }
+
+            ImGui::PopClipRect();
+        }
     }
 
     struct Debug::Impl
@@ -64,6 +137,20 @@ namespace Singularity
             std::uint64_t descriptorSet = 0;
         };
 
+        struct LoggerState
+        {
+            std::vector<Utils::LogEntry> entries;
+            std::vector<std::string> senders;
+            std::string sender;
+            std::uint64_t version = 0;
+            char search[256] = {};
+            bool showInfo = true;
+            bool showWarning = true;
+            bool showError = true;
+            bool showCritical = true;
+            bool autoScroll = true;
+        };
+
         ImGuiContext* context = nullptr;
         Window* window = nullptr;
         RenderPipeline* pipeline = nullptr;
@@ -71,6 +158,7 @@ namespace Singularity
         UiCallback uiCallback;
         AssetProvider assetProvider;
         std::unordered_map<ImGuiID, ImGuiTextFilter> propertyFilters;
+        LoggerState logger;
         GraphicsAPI api = GraphicsAPI::None;
         std::string layoutPath;
         SDL_Keycode toggleHotkey = SDLK_F1;
@@ -426,6 +514,13 @@ namespace Singularity
             return;
         ImGui::SetCurrentContext(m_impl->context);
 
+        ImGui::SetNextWindowSize(ImVec2(440.0f, 320.0f), ImGuiCond_FirstUseEver);
+        if (!ImGui::Begin("Hierarchy"))
+        {
+            ImGui::End();
+            return;
+        }
+
         struct HierarchyPayload
         {
             Scene::Scene* scene;
@@ -509,6 +604,251 @@ namespace Singularity
                     Utils::Logger::LogWarning("Hierarchy", result.GetError().GetMessage());
             }
         }
+
+        ImGui::End();
+    }
+
+    void Debug::DrawLogger()
+    {
+        if (!m_impl->initialized || !m_impl->context || !m_impl->visible)
+            return;
+        ImGui::SetCurrentContext(m_impl->context);
+
+        auto& logger = m_impl->logger;
+        const std::uint64_t version = Utils::Logger::GetEntryVersion();
+        if (logger.version != version)
+        {
+            logger.entries = Utils::Logger::GetEntrySnapshot();
+            logger.version = version;
+            logger.senders.clear();
+            for (const Utils::LogEntry& entry : logger.entries)
+            {
+                if (std::find(logger.senders.begin(), logger.senders.end(), entry.sender) == logger.senders.end())
+                    logger.senders.push_back(entry.sender);
+            }
+            std::sort(logger.senders.begin(), logger.senders.end());
+            if (!logger.sender.empty() &&
+                std::find(logger.senders.begin(), logger.senders.end(), logger.sender) == logger.senders.end())
+                logger.sender.clear();
+        }
+
+        ImGui::SetNextWindowPos(ImVec2(430.0f, 350.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(900.0f, 380.0f), ImGuiCond_FirstUseEver);
+        if (!ImGui::Begin("Logger"))
+        {
+            ImGui::End();
+            return;
+        }
+
+        bool copyRequested = false;
+        if (ImGui::Button("Clear"))
+        {
+            Utils::Logger::ClearEntries();
+            logger.entries.clear();
+            logger.senders.clear();
+            logger.sender.clear();
+            logger.version = Utils::Logger::GetEntryVersion();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Copy"))
+            copyRequested = true;
+        ImGui::SameLine();
+        if (ImGui::Button("Reset filters"))
+        {
+            logger.search[0] = '\0';
+            logger.sender.clear();
+            logger.showInfo = true;
+            logger.showWarning = true;
+            logger.showError = true;
+            logger.showCritical = true;
+        }
+        ImGui::SameLine();
+        ImGui::Checkbox("Auto-scroll", &logger.autoScroll);
+        ImGui::SameLine();
+        ImGui::TextDisabled("%zu entries", logger.entries.size());
+
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+            ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F))
+            ImGui::SetKeyboardFocusHere();
+
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.42f);
+        ImGui::InputTextWithHint("##search", "Search logs...", logger.search, IM_ARRAYSIZE(logger.search));
+        ImGui::SameLine();
+
+        ImGui::SetNextItemWidth(180.0f);
+        if (ImGui::BeginCombo("##source", logger.sender.empty() ? "All sources" : logger.sender.c_str()))
+        {
+            if (ImGui::Selectable("All sources", logger.sender.empty()))
+                logger.sender.clear();
+            for (const std::string& sender : logger.senders)
+            {
+                const bool selected = sender == logger.sender;
+                if (ImGui::Selectable(sender.c_str(), selected))
+                    logger.sender = sender;
+                if (selected)
+                    ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
+
+        ImGui::SameLine();
+        ImGui::Checkbox("Info", &logger.showInfo);
+        ImGui::SameLine();
+        ImGui::Checkbox("Warning", &logger.showWarning);
+        ImGui::SameLine();
+        ImGui::Checkbox("Error", &logger.showError);
+        ImGui::SameLine();
+        ImGui::Checkbox("Critical", &logger.showCritical);
+
+        const std::string loweredQuery = ToLower(logger.search);
+        std::vector<size_t> visible;
+        visible.reserve(logger.entries.size());
+        for (size_t index = 0; index < logger.entries.size(); ++index)
+        {
+            const Utils::LogEntry& entry = logger.entries[index];
+            if ((entry.level == "INFO" && !logger.showInfo) ||
+                (entry.level == "WARNING" && !logger.showWarning) ||
+                (entry.level == "ERROR" && !logger.showError) ||
+                (entry.level == "CRITICAL ERROR" && !logger.showCritical))
+                continue;
+            if (!logger.sender.empty() && entry.sender != logger.sender)
+                continue;
+            if (!loweredQuery.empty() &&
+                ToLower(entry.level + '\n' + entry.sender + '\n' + entry.message + '\n' + entry.timestamp)
+                        .find(loweredQuery) == std::string::npos)
+                continue;
+
+            visible.push_back(index);
+        }
+
+        const float statusHeight = ImGui::GetTextLineHeightWithSpacing();
+        const float tableHeight = std::max(60.0f, ImGui::GetContentRegionAvail().y - statusHeight);
+        constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_Borders |
+            ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_Sortable |
+            ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
+
+        if (ImGui::BeginTable("##logs", 4, tableFlags, ImVec2(0.0f, tableHeight)))
+        {
+            ImGui::TableSetupScrollFreeze(0, 1);
+            ImGui::TableSetupColumn("Time", ImGuiTableColumnFlags_WidthFixed |
+                ImGuiTableColumnFlags_DefaultSort, 145.0f);
+            ImGui::TableSetupColumn("Level", ImGuiTableColumnFlags_WidthFixed, 105.0f);
+            ImGui::TableSetupColumn("Source", ImGuiTableColumnFlags_WidthFixed, 135.0f);
+            ImGui::TableSetupColumn("Message", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableHeadersRow();
+
+            if (ImGuiTableSortSpecs* sortSpecs = ImGui::TableGetSortSpecs();
+                sortSpecs && sortSpecs->SpecsCount > 0)
+            {
+                std::stable_sort(visible.begin(), visible.end(),
+                    [&](size_t leftIndex, size_t rightIndex)
+                    {
+                        const Utils::LogEntry& left = logger.entries[leftIndex];
+                        const Utils::LogEntry& right = logger.entries[rightIndex];
+                        for (int specIndex = 0; specIndex < sortSpecs->SpecsCount; ++specIndex)
+                        {
+                            const ImGuiTableColumnSortSpecs& spec = sortSpecs->Specs[specIndex];
+                            int comparison = 0;
+                            switch (spec.ColumnIndex)
+                            {
+                            case 0:
+                                comparison = left.timestamp.compare(right.timestamp);
+                                break;
+                            case 1:
+                                comparison = LogLevelRank(left.level) - LogLevelRank(right.level);
+                                if (comparison == 0)
+                                    comparison = left.level.compare(right.level);
+                                break;
+                            case 2:
+                                comparison = left.sender.compare(right.sender);
+                                break;
+                            default:
+                                comparison = left.message.compare(right.message);
+                                break;
+                            }
+                            if (comparison == 0)
+                                continue;
+                            return spec.SortDirection == ImGuiSortDirection_Descending
+                                ? comparison > 0
+                                : comparison < 0;
+                        }
+                        return leftIndex < rightIndex;
+                    });
+            }
+
+            ImGuiListClipper clipper;
+            clipper.Begin(static_cast<int>(visible.size()));
+            while (clipper.Step())
+            {
+                for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                {
+                    const Utils::LogEntry& entry = logger.entries[visible[static_cast<size_t>(row)]];
+                    ImGui::PushID(static_cast<int>(visible[static_cast<size_t>(row)]));
+                    ImGui::TableNextRow();
+                    if (entry.level == "ERROR" || entry.level == "CRITICAL ERROR")
+                        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, IM_COL32(120, 28, 28, 60));
+
+                    ImGui::TableSetColumnIndex(0);
+                    DrawLoggerText(entry.timestamp, loweredQuery);
+
+                    ImGui::TableSetColumnIndex(1);
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(LogLevelColor(entry.level)));
+                    DrawLoggerText(entry.level, loweredQuery);
+                    ImGui::PopStyleColor();
+
+                    ImGui::TableSetColumnIndex(2);
+                    DrawLoggerText(entry.sender, loweredQuery);
+
+                    ImGui::TableSetColumnIndex(3);
+                    const std::string message = ToSingleLine(entry.message);
+                    DrawLoggerText(message, loweredQuery);
+                    if (ImGui::IsItemHovered() &&
+                        (entry.message.size() > 120 || entry.message.find('\n') != std::string::npos))
+                        ImGui::SetTooltip("%s", entry.message.c_str());
+                    if (ImGui::BeginPopupContextItem("##log"))
+                    {
+                        if (ImGui::MenuItem("Copy message"))
+                            ImGui::SetClipboardText(entry.message.c_str());
+                        if (ImGui::MenuItem("Copy row"))
+                        {
+                            const std::string line = "[" + entry.timestamp + "] [" + entry.level +
+                                "] [" + entry.sender + "]: " + entry.message;
+                            ImGui::SetClipboardText(line.c_str());
+                        }
+                        if (ImGui::MenuItem("Filter by source"))
+                            logger.sender = entry.sender;
+                        ImGui::EndPopup();
+                    }
+                    ImGui::PopID();
+                }
+            }
+
+            if (visible.empty())
+            {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(3);
+                ImGui::TextDisabled("No log entries match the current filters.");
+            }
+
+            if (logger.autoScroll)
+                ImGui::SetScrollHereY(1.0f);
+            ImGui::EndTable();
+        }
+
+        if (copyRequested)
+        {
+            std::string text;
+            for (size_t index : visible)
+            {
+                const Utils::LogEntry& entry = logger.entries[index];
+                text += "[" + entry.timestamp + "] [" + entry.level + "] [" + entry.sender + "]: " +
+                    entry.message + "\n";
+            }
+            ImGui::SetClipboardText(text.c_str());
+        }
+
+        ImGui::TextDisabled("%zu of %zu entries", visible.size(), logger.entries.size());
+        ImGui::End();
     }
 
     std::optional<Debug::TextureView> Debug::GetTexture(RenderTarget& target)

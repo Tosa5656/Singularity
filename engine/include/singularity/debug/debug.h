@@ -93,6 +93,7 @@ namespace Singularity
         void Draw(Components::Component& component);
         bool DrawProperty(Components::Component& component, const Reflection::Property& property, const Components::Component* defaults = nullptr);
         void DrawSceneHierarchy(Scene::Scene& scene);
+        void DrawLogger();
 
         [[nodiscard]] std::optional<TextureView> GetTexture(RenderTarget& target);
 

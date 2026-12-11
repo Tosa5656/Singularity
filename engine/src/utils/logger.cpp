@@ -14,6 +14,7 @@ namespace Singularity
         std::ofstream Logger::m_logFile;
         std::mutex Logger::m_mutex;
         std::vector<LogEntry> Logger::m_entries;
+        std::uint64_t Logger::m_entriesVersion = 0;
 
         void Logger::Setup(LoggerSetupInfo setupInfo)
         {
@@ -62,14 +63,30 @@ namespace Singularity
 
         void Logger::ClearEntries()
         {
+            std::lock_guard<std::mutex> lock(m_mutex);
             m_entries.clear();
+            ++m_entriesVersion;
+        }
+
+        std::vector<LogEntry> Logger::GetEntrySnapshot()
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            return m_entries;
+        }
+
+        std::uint64_t Logger::GetEntryVersion()
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            return m_entriesVersion;
         }
 
         void Logger::WriteLog(const std::string& level, const std::string& sender, const std::string& message, uint32_t sdlBoxFlag, bool allowMessageBox)
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-            std::string formattedMessage = "[" + GetCurrentTimestamp() + "] [" + level + "] [" + sender + "]: " + message;
-            m_entries.push_back(LogEntry(level, sender, message));
+            const std::string timestamp = GetCurrentTimestamp();
+            std::string formattedMessage = "[" + timestamp + "] [" + level + "] [" + sender + "]: " + message;
+            m_entries.push_back(LogEntry{ timestamp, level, sender, message });
+            ++m_entriesVersion;
 
             if (m_setupInfo.useConsoleWrite)
                 std::cout << formattedMessage << std::endl;

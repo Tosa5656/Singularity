@@ -1,9 +1,11 @@
 #pragma once
 
 #include <singularitylib_export.h>
-#include <string>
+
+#include <cstdint>
 #include <fstream>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace Singularity
@@ -26,6 +28,7 @@ namespace Singularity
 
         struct LogEntry
         {
+            std::string timestamp;
             std::string level;
             std::string sender;
             std::string message;
@@ -41,6 +44,8 @@ namespace Singularity
             static void LogError(const std::string& sender, const std::string& message, LoggerErrorType type);
 
             static std::vector<LogEntry>* GetEntries() { return &m_entries; };
+            static std::vector<LogEntry> GetEntrySnapshot();
+            static std::uint64_t GetEntryVersion();
             static void ClearEntries();
         private:
             static void WriteLog(const std::string& level, const std::string& sender, const std::string& message, uint32_t sdlBoxFlag, bool allowMessageBox);
@@ -51,6 +56,7 @@ namespace Singularity
             static std::ofstream m_logFile;
             static std::mutex m_mutex;
             static std::vector<LogEntry> m_entries;
+            static std::uint64_t m_entriesVersion;
         };
     }
 }

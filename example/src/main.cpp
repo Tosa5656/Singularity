@@ -96,14 +96,8 @@ static void DrawRenderTargetUi(Debug& debug)
 
     ImGui::End();
 
-    ImGui::SetNextWindowSize(ImVec2(440.0f, 320.0f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Hierarchy"))
-    {
-        ImGui::End();
-        return;
-    }
     debug.DrawSceneHierarchy(*scene);
-    ImGui::End();
+    debug.DrawLogger();
 }
 
 static int RunApplication()
