@@ -1,6 +1,7 @@
 #include "singularity/components/mesh.h"
 #include "singularity/utils/logger.h"
 
+#include <algorithm>
 #include <atomic>
 #include <exception>
 #include <unordered_map>
@@ -111,6 +112,24 @@ namespace Singularity
             }
 
             return nullptr;
+        }
+
+        std::vector<Mesh*> Mesh::GetAll()
+        {
+            std::vector<Mesh*> meshes;
+            meshes.reserve(MeshRegistry().size());
+            for (const auto& entry : MeshRegistry())
+            {
+                if (entry.second)
+                    meshes.push_back(entry.second);
+            }
+
+            std::sort(meshes.begin(), meshes.end(),
+                [](const Mesh* left, const Mesh* right)
+                {
+                    return left->GetId() < right->GetId();
+                });
+            return meshes;
         }
 
         bool Mesh::IsAlive(uint32_t id)

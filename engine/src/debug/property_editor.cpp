@@ -1,3 +1,4 @@
+#ifdef SINGULARITY_ENABLE_DEBUG
 #include "property_editor.h"
 
 #include <algorithm>
@@ -404,3 +405,5 @@ namespace Singularity::Detail
         return false;
     }
 }
+#endif
+

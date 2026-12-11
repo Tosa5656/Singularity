@@ -1,6 +1,8 @@
 #include "singularity/components/material.h"
 
+#include <algorithm>
 #include <atomic>
+#include <unordered_map>
 
 #include <singularity/graphics/mesh_data.h>
 #include <singularity/serialization/value.h>
@@ -12,18 +14,57 @@ namespace Singularity
         namespace
         {
             std::atomic<uint32_t> s_nextMaterialId{1};
+
+            std::unordered_map<uint32_t, Material*>& MaterialRegistry()
+            {
+                static std::unordered_map<uint32_t, Material*> materials;
+                return materials;
+            }
         }
 
         Material::Material()
         {
             m_id = s_nextMaterialId.fetch_add(1, std::memory_order_relaxed);
+            MaterialRegistry().emplace(m_id, this);
         }
 
-        Material::~Material() = default;
+        Material::~Material()
+        {
+            MaterialRegistry().erase(m_id);
+        }
 
         uint32_t Material::GetId() const
         {
             return m_id;
+        }
+
+        Material* Material::FindById(uint32_t id)
+        {
+            auto it = MaterialRegistry().find(id);
+            return it == MaterialRegistry().end() ? nullptr : it->second;
+        }
+
+        std::vector<Material*> Material::GetAll()
+        {
+            std::vector<Material*> materials;
+            materials.reserve(MaterialRegistry().size());
+            for (const auto& entry : MaterialRegistry())
+            {
+                if (entry.second)
+                    materials.push_back(entry.second);
+            }
+
+            std::sort(materials.begin(), materials.end(),
+                [](const Material* left, const Material* right)
+                {
+                    return left->GetId() < right->GetId();
+                });
+            return materials;
+        }
+
+        bool Material::IsAlive(uint32_t id)
+        {
+            return MaterialRegistry().find(id) != MaterialRegistry().end();
         }
 
         void Material::SetColor(const glm::vec4& color)

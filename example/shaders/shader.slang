@@ -41,6 +41,7 @@ struct UniformBuffer
     float4 materialSpecular;
     LightData lights[SINGULARITY_MAX_LIGHTS];
     uint lightCount;
+    uint useTexture;
 };
 ConstantBuffer<UniformBuffer> ubo;
 
@@ -66,7 +67,9 @@ VSOutput vertMain(VSInput vertex)
 [shader("fragment")]
 float4 fragMain(VSOutput vertex) : SV_TARGET
 {
-    float4 texel = uTexture.Sample(vertex.uv);
+    float4 texel = float4(1.0, 1.0, 1.0, 1.0);
+    if (ubo.useTexture != 0)
+        texel = uTexture.Sample(vertex.uv);
     float3 albedo = vertex.color * texel.rgb;
 
     float3 ka = ubo.materialAmbient.rgb;

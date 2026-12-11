@@ -7,7 +7,9 @@
 
 #include "singularity/core/sdl_video_lifetime.h"
 #include "singularity/core/window_event_utils.h"
+#ifdef SINGULARITY_ENABLE_DEBUG
 #include "singularity/debug/debug.h"
+#endif
 
 namespace Singularity
 {
@@ -117,11 +119,13 @@ namespace Singularity
 
     Window::~Window()
     {
+#ifdef SINGULARITY_ENABLE_DEBUG
         if (m_debug)
         {
             m_debug->Shutdown();
             m_debug = nullptr;
         }
+#endif
 
         if (m_pipeline)
             m_pipeline->Destroy();
@@ -143,11 +147,15 @@ namespace Singularity
           m_applicationProperties(other.m_applicationProperties),
           m_backendContext(other.m_backendContext),
           m_pipeline(std::move(other.m_pipeline)),
+#ifdef SINGULARITY_ENABLE_DEBUG
           m_debug(other.m_debug),
+#endif
           m_eventCallback(std::move(other.m_eventCallback)),
           m_input(std::move(other.m_input))
     {
+#ifdef SINGULARITY_ENABLE_DEBUG
         other.m_debug = nullptr;
+#endif
         other.m_shouldClose = false;
         other.m_minimized = false;
         other.m_framebufferResized = false;
@@ -159,11 +167,13 @@ namespace Singularity
         if (this == &other)
             return *this;
 
+#ifdef SINGULARITY_ENABLE_DEBUG
         if (m_debug)
         {
             m_debug->Shutdown();
             m_debug = nullptr;
         }
+#endif
 
         if (m_pipeline)
         {
@@ -189,11 +199,15 @@ namespace Singularity
         m_applicationProperties = other.m_applicationProperties;
         m_backendContext = other.m_backendContext;
         m_pipeline = std::move(other.m_pipeline);
+#ifdef SINGULARITY_ENABLE_DEBUG
         m_debug = other.m_debug;
+#endif
         m_eventCallback = std::move(other.m_eventCallback);
         m_input = std::move(other.m_input);
 
+#ifdef SINGULARITY_ENABLE_DEBUG
         other.m_debug = nullptr;
+#endif
         other.m_shouldClose = false;
         other.m_minimized = false;
         other.m_framebufferResized = false;
@@ -222,8 +236,10 @@ namespace Singularity
         if (windowID != SDL_GetWindowID(m_impl->handle))
             return;
 
+#ifdef SINGULARITY_ENABLE_DEBUG
         if (m_debug)
             m_debug->ProcessEvent(*event);
+#endif
 
         switch (event->type)
         {

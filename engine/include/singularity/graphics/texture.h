@@ -154,5 +154,16 @@ namespace Singularity
         uint32_t height,
         uint32_t depth = 1) noexcept;
 
+    [[nodiscard]] inline TextureData CreateWhiteTextureData()
+    {
+        TextureData data;
+        data.width = 1;
+        data.height = 1;
+        data.channels = 4;
+        data.rowPitch = 4;
+        data.pixels.assign(4, std::byte{0xFF});
+        return data;
+    }
+
     SINGULARITY_EXPORT void ValidateTextureCreateInfo(const TextureCreateInfo& createInfo);
 }

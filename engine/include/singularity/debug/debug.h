@@ -1,5 +1,9 @@
 #pragma once
 
+#ifndef SINGULARITY_ENABLE_DEBUG
+#error "Singularity debug UI is unavailable in this build configuration"
+#endif
+
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -95,6 +99,7 @@ namespace Singularity
         void DrawSceneHierarchy(Scene::Scene& scene);
         void DrawLogger();
         void DrawPerformance();
+        void DrawResourceBrowser();
 
         [[nodiscard]] std::optional<TextureView> GetTexture(RenderTarget& target);
 

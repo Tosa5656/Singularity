@@ -1,13 +1,17 @@
 #include "singularity/graphics/vulkan/vulkan.h"
 #include "singularity/core/application.h"
 #include "singularity/graphics/window.h"
+#ifdef SINGULARITY_ENABLE_DEBUG
 #include "singularity/debug/debug.h"
+#endif
 #include "singularity/utils/resources.h"
 #include "singularity/utils/logger.h"
 
+#ifdef SINGULARITY_ENABLE_DEBUG
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_vulkan.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -105,7 +109,7 @@ namespace Singularity
 
             CreateSceneUniformBuffer(kInitialSceneUniformCapacity);
 
-            m_texture = Texture(&m_allocator, &m_device, "assets/texture.png");
+            m_texture = Texture(&m_allocator, &m_device, CreateWhiteTextureData());
             m_sampler = Sampler(&m_device, Singularity::SamplerCreateInfo{
                 TextureFilter::eLinear,
                 TextureFilter::eLinear,
@@ -145,6 +149,7 @@ namespace Singularity
             m_currentFrame = 0;
         }
 
+#ifdef SINGULARITY_ENABLE_DEBUG
         bool VulkanRenderPipeline::InitDebug(Debug& debug)
         {
             if (!m_instance || !m_device.GetDevice() || !m_swapChain.GetSwapChain() || !m_window)
@@ -227,6 +232,63 @@ namespace Singularity
             (void)debug;
             ImGui_ImplVulkan_NewFrame();
         }
+
+        bool VulkanRenderPipeline::ReloadTexture(const std::string& path)
+        {
+            if (path.empty())
+                return false;
+
+            if (m_device.GetDevice())
+                m_device.GetDevice()->waitIdle();
+
+            m_sceneTextures.erase(path);
+
+            for (auto& [materialId, material] : m_sceneMaterials)
+            {
+                (void)materialId;
+                if (material.texturePath != path)
+                    continue;
+
+                material.texture.reset();
+                material.textureBound = false;
+            }
+
+            return true;
+        }
+
+        bool VulkanRenderPipeline::ReloadShaderPack()
+        {
+            if (!m_shaderPack)
+                return false;
+
+            if (m_device.GetDevice())
+                m_device.GetDevice()->waitIdle();
+
+            try
+            {
+                if (!m_shaderPack->LoadFromFile("shaders/shaders.spk"))
+                {
+                    Utils::Logger::LogWarning("Vulkan", "Failed to reload shaders/shaders.spk");
+                    return false;
+                }
+            }
+            catch (const std::exception& exception)
+            {
+                Utils::Logger::LogWarning("Vulkan",
+                    "Failed to reload shaders/shaders.spk: " + std::string(exception.what()));
+                return false;
+            }
+
+            m_sceneShaders.clear();
+            return true;
+        }
+
+        void VulkanRenderPipeline::WaitDebugIdle()
+        {
+            if (m_device.GetDevice())
+                m_device.GetDevice()->waitIdle();
+        }
+#endif
 
         void VulkanRenderPipeline::LoadLibrary()
         {
@@ -350,6 +412,7 @@ namespace Singularity
                 ubo.color = mesh.color;
                 ubo.materialAmbient = glm::vec4(mesh.ambient, 1.0f);
                 ubo.materialSpecular = glm::vec4(mesh.specular, mesh.shininess);
+                ubo.useTexture = mesh.texturePath.empty() ? 0u : 1u;
 
                 const vk::DeviceSize offset =
                     static_cast<vk::DeviceSize>(m_sceneDraws.size()) * m_sceneUniformStride;
@@ -652,6 +715,22 @@ namespace Singularity
                        m_frameCounter - lastUsedFrame > kGpuCacheGraceFrames;
             };
 
+            const auto hasExpired = [&expired](const auto& resources)
+            {
+                return std::any_of(resources.begin(), resources.end(),
+                    [&expired](const auto& entry)
+                    {
+                        return expired(entry.second.lastUsedFrame);
+                    });
+            };
+
+            if (hasExpired(m_sceneMeshes) || hasExpired(m_sceneMaterials) ||
+                hasExpired(m_sceneTextures) || hasExpired(m_sceneShaders))
+            {
+                if (m_device.GetDevice())
+                    m_device.GetDevice()->waitIdle();
+            }
+
             for (auto it = m_sceneMeshes.begin(); it != m_sceneMeshes.end();)
             {
                 if (expired(it->second.lastUsedFrame))
@@ -808,6 +887,7 @@ namespace Singularity
             }
 
             OverlayCallback overlay;
+#ifdef SINGULARITY_ENABLE_DEBUG
             if (m_debug)
             {
                 m_debug->Frame();
@@ -816,6 +896,7 @@ namespace Singularity
                     m_debug->RenderVulkan(static_cast<VkCommandBuffer>(commandBuffer));
                 };
             }
+#endif
 
             if (target)
             {

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <glm/glm.hpp>
 
@@ -28,6 +29,10 @@ namespace Singularity
             Material& operator=(const Material&) = delete;
 
             uint32_t GetId() const;
+
+            static Material* FindById(uint32_t id);
+            static std::vector<Material*> GetAll();
+            static bool IsAlive(uint32_t id);
 
             void SetColor(const glm::vec4& color);
             const glm::vec4& GetColor() const;

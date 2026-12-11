@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <string>
 
 #include <singularitylib_export.h>
 
@@ -23,7 +24,9 @@ namespace Singularity
         class Camera;
     }
 
+#ifdef SINGULARITY_ENABLE_DEBUG
     class Debug;
+#endif
 
     struct SINGULARITY_EXPORT RenderStatistics
     {
@@ -51,12 +54,12 @@ namespace Singularity
             m_isInitialized = true;
         }
         virtual void Draw() {}
-        // Detaches the render target without touching it: the backend pipeline releases the
-        // target's GPU objects first, while its GL context / Vulkan device is still alive.
         virtual void Destroy()
         {
             m_renderTarget = nullptr;
+#ifdef SINGULARITY_ENABLE_DEBUG
             m_debug = nullptr;
+#endif
             m_isInitialized = false;
             m_window = nullptr;
             m_scene = nullptr;
@@ -64,6 +67,7 @@ namespace Singularity
             m_camera = nullptr;
         }
 
+#ifdef SINGULARITY_ENABLE_DEBUG
         virtual bool InitDebug(Debug& debug)
         {
             (void)debug;
@@ -78,6 +82,22 @@ namespace Singularity
             (void)debug;
         }
 
+        virtual bool ReloadTexture(const std::string& path)
+        {
+            (void)path;
+            return false;
+        }
+
+        virtual bool ReloadShaderPack()
+        {
+            return false;
+        }
+
+        virtual void WaitDebugIdle()
+        {
+        }
+#endif
+
         void SetScene(Scene::Scene* scene) { m_scene = scene; }
         Scene::Scene* GetScene() const { return m_scene; }
 
@@ -90,7 +110,9 @@ namespace Singularity
         virtual void SetRenderTarget(RenderTarget* target) { m_renderTarget = target; }
         [[nodiscard]] RenderTarget* GetRenderTarget() const { return m_renderTarget; }
 
+#ifdef SINGULARITY_ENABLE_DEBUG
         [[nodiscard]] Debug* GetDebug() const { return m_debug; }
+#endif
         [[nodiscard]] const RenderStatistics& GetStatistics() const { return m_statistics; }
 
         Scene::Scene* GetRenderScene() const;
@@ -105,7 +127,9 @@ namespace Singularity
         Scene::SceneManager* m_sceneManager = nullptr;
         Components::Camera* m_camera = nullptr;
         RenderTarget* m_renderTarget = nullptr;
+#ifdef SINGULARITY_ENABLE_DEBUG
         Debug* m_debug = nullptr;
+#endif
         bool m_isInitialized = false;
         RenderStatistics m_statistics;
 

@@ -1,3 +1,4 @@
+#ifdef SINGULARITY_ENABLE_DEBUG
 #if defined(_WIN32)
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -22,6 +23,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <unordered_map>
@@ -44,9 +46,11 @@
 
 #include "singularity/graphics/render.h"
 #include "singularity/graphics/rendertarget.h"
+#include "singularity/graphics/render_queue.h"
 #include "singularity/graphics/window.h"
 #include "singularity/components/component.h"
 #include "singularity/components/mesh.h"
+#include "singularity/components/material.h"
 #include "singularity/scene/scene.h"
 #include "singularity/reflection/registration.h"
 #include "singularity/utils/logger.h"
@@ -197,6 +201,121 @@ namespace Singularity
             return 0;
         }
 
+        std::string RenderQueueName(std::uint32_t queue)
+        {
+            switch (queue)
+            {
+            case kBackgroundQueue:
+                return "Background";
+            case kGeometryQueue:
+                return "Geometry";
+            case kAlphaTestQueue:
+                return "AlphaTest";
+            case kTransparentQueue:
+                return "Transparent";
+            case kOverlayQueue:
+                return "Overlay";
+            default:
+                return "Custom (" + std::to_string(queue) + ")";
+            }
+        }
+
+        std::string FormatAssetId(AssetId id)
+        {
+            char buffer[32];
+            std::snprintf(buffer, sizeof(buffer), "0x%016llX",
+                static_cast<unsigned long long>(id));
+            return buffer;
+        }
+
+        std::string FormatVariant(std::uint32_t variant)
+        {
+            char buffer[16];
+            std::snprintf(buffer, sizeof(buffer), "0x%08X", variant);
+            return buffer;
+        }
+
+        std::uint64_t MeshMemoryBytes(const Components::Mesh& mesh)
+        {
+            return static_cast<std::uint64_t>(mesh.GetVertices().size()) * sizeof(Vertex) +
+                static_cast<std::uint64_t>(mesh.GetIndices().size()) * sizeof(std::uint32_t);
+        }
+
+        std::string FormatFloatValue(float value, int precision = 3)
+        {
+            char buffer[64];
+            std::snprintf(buffer, sizeof(buffer), "%.*f", precision, static_cast<double>(value));
+            return buffer;
+        }
+
+        template<typename T>
+        int CompareValues(const T& left, const T& right)
+        {
+            if (left < right)
+                return -1;
+            if (right < left)
+                return 1;
+            return 0;
+        }
+
+        template<typename T, typename Compare>
+        void ApplyTableSort(ImGuiTableSortSpecs* sortSpecs, std::vector<T>& entries, Compare compare)
+        {
+            if (!sortSpecs || sortSpecs->SpecsCount == 0)
+                return;
+
+            std::stable_sort(entries.begin(), entries.end(),
+                [&](const T& left, const T& right)
+                {
+                    for (int index = 0; index < sortSpecs->SpecsCount; ++index)
+                    {
+                        const ImGuiTableColumnSortSpecs& spec = sortSpecs->Specs[index];
+                        const int result = compare(left, right, spec.ColumnIndex);
+                        if (result != 0)
+                        {
+                            return spec.SortDirection == ImGuiSortDirection_Descending
+                                ? result > 0
+                                : result < 0;
+                        }
+                    }
+                    return false;
+                });
+        }
+
+        template<typename Stamp>
+        bool RefreshFileStamp(const std::string& path, Stamp& stamp, bool& changed)
+        {
+            changed = false;
+
+            std::error_code error;
+            const std::filesystem::file_time_type writeTime =
+                std::filesystem::last_write_time(path, error);
+            if (error)
+            {
+                stamp.initialized = true;
+                stamp.missing = true;
+                return false;
+            }
+
+            const std::uintmax_t size = std::filesystem::file_size(path, error);
+            const std::uintmax_t resolvedSize = error ? 0 : size;
+
+            if (!stamp.initialized)
+            {
+                stamp.writeTime = writeTime;
+                stamp.size = resolvedSize;
+                stamp.initialized = true;
+                stamp.missing = false;
+                return true;
+            }
+
+            changed = stamp.missing || stamp.writeTime != writeTime || stamp.size != resolvedSize;
+            stamp.writeTime = writeTime;
+            stamp.size = resolvedSize;
+            stamp.missing = false;
+            return true;
+        }
+
         void DrawLoggerText(std::string_view text, const std::string& loweredQuery)
         {
             const ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -265,6 +384,37 @@ namespace Singularity
             bool historyInitialized = false;
         };
 
+        struct ResourceBrowserState
+        {
+            char search[256] = {};
+            std::uint32_t selectedMesh = 0;
+            std::uint32_t selectedMaterial = 0;
+            std::string selectedTexture;
+            std::uint64_t selectedShader = 0;
+            bool shaderSelected = false;
+        };
+
+        struct FileStamp
+        {
+            std::filesystem::file_time_type writeTime{};
+            std::uintmax_t size = 0;
+            bool initialized = false;
+            bool missing = false;
+        };
+
+        struct HotReloadState
+        {
+            bool enabled = true;
+            bool forceReloadAll = false;
+            float pollInterval = 0.5f;
+            float timer = 0.0f;
+            std::unordered_map<std::string, FileStamp> meshFiles;
+            std::unordered_map<std::string, FileStamp> textureFiles;
+            FileStamp shaderPack;
+            std::string lastEvent;
+            std::uint64_t reloadCount = 0;
+        };
+
         ImGuiContext* context = nullptr;
         Window* window = nullptr;
         RenderPipeline* pipeline = nullptr;
@@ -274,6 +424,8 @@ namespace Singularity
         std::unordered_map<ImGuiID, ImGuiTextFilter> propertyFilters;
         LoggerState logger;
         PerformanceState performance;
+        ResourceBrowserState resources;
+        HotReloadState hotReload;
         GraphicsAPI api = GraphicsAPI::None;
         std::string layoutPath;
         SDL_Keycode toggleHotkey = SDLK_F1;
@@ -349,6 +501,9 @@ namespace Singularity
             return;
 
         ImGui::SetCurrentContext(m_impl->context);
+
+        if (m_impl->pipeline)
+            m_impl->pipeline->WaitDebugIdle();
 
         for (auto& [target, texture] : m_impl->targetTextures)
         {
@@ -888,6 +1043,688 @@ namespace Singularity
         ImGui::End();
     }
 
+    void Debug::DrawResourceBrowser()
+    {
+        if (!m_impl->initialized || !m_impl->context || !m_impl->visible)
+            return;
+        ImGui::SetCurrentContext(m_impl->context);
+
+        auto& state = m_impl->resources;
+        const std::vector<Components::Mesh*> meshes = Components::Mesh::GetAll();
+        const std::vector<Components::Material*> materials = Components::Material::GetAll();
+
+        struct TextureEntry
+        {
+            std::string path;
+            AssetId assetId = kInvalidAssetId;
+            std::size_t materialCount = 0;
+        };
+
+        struct ShaderEntry
+        {
+            std::uint64_t key = 0;
+            const Utils::ShaderPackReader* pack = nullptr;
+            std::uint32_t variant = 0;
+            std::size_t materialCount = 0;
+        };
+
+        std::unordered_map<std::string, std::size_t> textureUsage;
+        std::unordered_map<std::uint64_t, ShaderEntry> shaderUsage;
+        for (const Components::Material* material : materials)
+        {
+            if (!material)
+                continue;
+
+            const std::string& texturePath = material->GetTexturePath();
+            if (!texturePath.empty())
+                ++textureUsage[texturePath];
+
+            const Utils::ShaderReference& shader = material->GetShader();
+            ShaderEntry& entry = shaderUsage[shader.GetSortKey()];
+            entry.key = shader.GetSortKey();
+            entry.pack = shader.pack;
+            entry.variant = shader.variantHash;
+            ++entry.materialCount;
+        }
+
+        std::vector<TextureEntry> textures;
+        textures.reserve(textureUsage.size());
+        for (const auto& [path, count] : textureUsage)
+            textures.push_back(TextureEntry{ path, HashAssetPath(path), count });
+        std::sort(textures.begin(), textures.end(),
+            [](const TextureEntry& left, const TextureEntry& right)
+            {
+                return left.path < right.path;
+            });
+
+        std::vector<ShaderEntry> shaders;
+        shaders.reserve(shaderUsage.size());
+        for (const auto& [key, entry] : shaderUsage)
+            shaders.push_back(entry);
+        std::sort(shaders.begin(), shaders.end(),
+            [](const ShaderEntry& left, const ShaderEntry& right)
+            {
+                return left.key < right.key;
+            });
+
+        auto& hotReload = m_impl->hotReload;
+        const bool forceReload = hotReload.forceReloadAll;
+        hotReload.forceReloadAll = false;
+        if (hotReload.enabled || forceReload)
+        {
+            hotReload.timer += ImGui::GetIO().DeltaTime;
+            if (forceReload || hotReload.timer >= std::max(hotReload.pollInterval, 0.05f))
+            {
+                hotReload.timer = 0.0f;
+
+                std::unordered_map<std::string, std::vector<Components::Mesh*>> meshGroups;
+                for (Components::Mesh* mesh : meshes)
+                {
+                    if (mesh && !mesh->GetSourcePath().empty())
+                        meshGroups[mesh->GetSourcePath()].push_back(mesh);
+                }
+
+                std::unordered_set<std::string> seenMeshes;
+                for (const auto& [path, group] : meshGroups)
+                {
+                    seenMeshes.insert(path);
+                    bool changed = false;
+                    if (!RefreshFileStamp(path, hotReload.meshFiles[path], changed))
+                        continue;
+                    if (!forceReload && !changed)
+                        continue;
+
+                    for (Components::Mesh* mesh : group)
+                    {
+                        if (mesh->LoadModel(path))
+                        {
+                            if (mesh == group.front())
+                            {
+                                ++hotReload.reloadCount;
+                                hotReload.lastEvent = "Mesh " + path;
+                                Utils::Logger::LogInfo("Hot Reload", "Reloaded mesh '" + path + "'");
+                            }
+                        }
+                    }
+                }
+
+                for (auto it = hotReload.meshFiles.begin(); it != hotReload.meshFiles.end();)
+                {
+                    if (seenMeshes.find(it->first) == seenMeshes.end())
+                        it = hotReload.meshFiles.erase(it);
+                    else
+                        ++it;
+                }
+
+                std::unordered_set<std::string> seenTextures;
+                for (const TextureEntry& entry : textures)
+                {
+                    seenTextures.insert(entry.path);
+                    bool changed = false;
+                    if (!RefreshFileStamp(entry.path, hotReload.textureFiles[entry.path], changed))
+                        continue;
+                    if (!forceReload && !changed)
+                        continue;
+                    if (!m_impl->pipeline || !m_impl->pipeline->ReloadTexture(entry.path))
+                        continue;
+
+                    ++hotReload.reloadCount;
+                    hotReload.lastEvent = "Texture " + entry.path;
+                    Utils::Logger::LogInfo("Hot Reload", "Reloaded texture '" + entry.path + "'");
+                }
+
+                for (auto it = hotReload.textureFiles.begin(); it != hotReload.textureFiles.end();)
+                {
+                    if (seenTextures.find(it->first) == seenTextures.end())
+                        it = hotReload.textureFiles.erase(it);
+                    else
+                        ++it;
+                }
+
+                bool shaderChanged = false;
+                const char* shaderPackPath = "shaders/shaders.spk";
+                if (RefreshFileStamp(shaderPackPath, hotReload.shaderPack, shaderChanged) &&
+                    (forceReload || shaderChanged) && m_impl->pipeline &&
+                    m_impl->pipeline->ReloadShaderPack())
+                {
+                    ++hotReload.reloadCount;
+                    hotReload.lastEvent = "Shader pack";
+                    Utils::Logger::LogInfo("Hot Reload", "Reloaded shader pack 'shaders/shaders.spk'");
+                }
+            }
+        }
+
+        const std::string query = ToLower(state.search);
+        const auto matches = [&query](const std::string& text)
+        {
+            return query.empty() || ToLower(text).find(query) != std::string::npos;
+        };
+
+        ImGui::SetNextWindowPos(ImVec2(80.0f, 80.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(880.0f, 560.0f), ImGuiCond_FirstUseEver);
+        if (!ImGui::Begin("Resources"))
+        {
+            ImGui::End();
+            return;
+        }
+
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.42f);
+        ImGui::InputTextWithHint("##resource_search", "Search resources...",
+            state.search, IM_ARRAYSIZE(state.search));
+        ImGui::SameLine();
+        if (ImGui::Button("Clear"))
+            state.search[0] = '\0';
+        ImGui::SameLine();
+        ImGui::TextDisabled("%zu meshes | %zu materials | %zu textures | %zu shader variants",
+            meshes.size(), materials.size(), textures.size(), shaders.size());
+
+        ImGui::Checkbox("Hot reload", &hotReload.enabled);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(120.0f);
+        ImGui::DragFloat("##hotreload_interval", &hotReload.pollInterval,
+            0.05f, 0.05f, 10.0f, "Poll %.2fs");
+        ImGui::SameLine();
+        if (ImGui::Button("Reload all"))
+        {
+            hotReload.forceReloadAll = true;
+            hotReload.timer = hotReload.pollInterval;
+        }
+        if (hotReload.reloadCount > 0)
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("Reloads: %llu",
+                static_cast<unsigned long long>(hotReload.reloadCount));
+        }
+        if (!hotReload.lastEvent.empty())
+            ImGui::TextDisabled("Last: %s", hotReload.lastEvent.c_str());
+
+        constexpr ImGuiTableFlags tableFlags = ImGuiTableFlags_Borders |
+            ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_Sortable |
+            ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
+        const auto tableHeight = []()
+        {
+            return std::max(120.0f, ImGui::GetContentRegionAvail().y - 150.0f);
+        };
+        const auto drawDetailsSeparator = []()
+        {
+            ImGui::SeparatorText("Details");
+        };
+
+        if (ImGui::BeginTabBar("##resource_tabs"))
+        {
+            if (ImGui::BeginTabItem(("Meshes (" + std::to_string(meshes.size()) + ")").c_str()))
+            {
+                std::vector<Components::Mesh*> visibleMeshes;
+                visibleMeshes.reserve(meshes.size());
+                for (Components::Mesh* mesh : meshes)
+                {
+                    if (!mesh)
+                        continue;
+                    const std::string haystack = std::to_string(mesh->GetId()) + " " +
+                        mesh->GetSourcePath() + " " + FormatAssetId(mesh->GetAssetId());
+                    if (matches(haystack))
+                        visibleMeshes.push_back(mesh);
+                }
+
+                if (ImGui::BeginTable("##resources_meshes", 6, tableFlags,
+                        ImVec2(0.0f, tableHeight())))
+                {
+                    ImGui::TableSetupScrollFreeze(0, 1);
+                    ImGui::TableSetupColumn("Id", ImGuiTableColumnFlags_WidthFixed |
+                        ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortAscending, 55.0f);
+                    ImGui::TableSetupColumn("Source", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+                    ImGui::TableSetupColumn("Asset", ImGuiTableColumnFlags_WidthFixed, 190.0f);
+                    ImGui::TableSetupColumn("Vertices", ImGuiTableColumnFlags_WidthFixed, 85.0f);
+                    ImGui::TableSetupColumn("Indices", ImGuiTableColumnFlags_WidthFixed, 85.0f);
+                    ImGui::TableSetupColumn("Size", ImGuiTableColumnFlags_WidthFixed, 90.0f);
+                    ImGui::TableHeadersRow();
+
+                    ApplyTableSort(ImGui::TableGetSortSpecs(), visibleMeshes,
+                        [](const Components::Mesh* left, const Components::Mesh* right, int column)
+                        {
+                            switch (column)
+                            {
+                            case 0: return CompareValues(left->GetId(), right->GetId());
+                            case 1: return left->GetSourcePath().compare(right->GetSourcePath());
+                            case 2: return CompareValues(left->GetAssetId(), right->GetAssetId());
+                            case 3: return CompareValues(left->GetVertexCount(), right->GetVertexCount());
+                            case 4: return CompareValues(left->GetIndexCount(), right->GetIndexCount());
+                            default: return CompareValues(MeshMemoryBytes(*left), MeshMemoryBytes(*right));
+                            }
+                        });
+
+                    ImGuiListClipper clipper;
+                    clipper.Begin(static_cast<int>(visibleMeshes.size()));
+                    while (clipper.Step())
+                    {
+                        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                        {
+                            Components::Mesh* mesh = visibleMeshes[static_cast<std::size_t>(row)];
+                            ImGui::PushID(static_cast<int>(mesh->GetId()));
+                            ImGui::TableNextRow();
+
+                            ImGui::TableSetColumnIndex(0);
+                            const std::string id = std::to_string(mesh->GetId());
+                            if (ImGui::Selectable(id.c_str(), state.selectedMesh == mesh->GetId(),
+                                    ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick))
+                                state.selectedMesh = mesh->GetId();
+
+                            ImGui::TableSetColumnIndex(1);
+                            ImGui::TextUnformatted(mesh->GetSourcePath().c_str());
+                            ImGui::TableSetColumnIndex(2);
+                            ImGui::TextUnformatted(FormatAssetId(mesh->GetAssetId()).c_str());
+                            ImGui::TableSetColumnIndex(3);
+                            ImGui::TextUnformatted(FormatCount(mesh->GetVertexCount()).c_str());
+                            ImGui::TableSetColumnIndex(4);
+                            ImGui::TextUnformatted(FormatCount(mesh->GetIndexCount()).c_str());
+                            ImGui::TableSetColumnIndex(5);
+                            ImGui::TextUnformatted(FormatBytes(MeshMemoryBytes(*mesh)).c_str());
+                            ImGui::PopID();
+                        }
+                    }
+
+                    if (visibleMeshes.empty())
+                    {
+                        ImGui::TableNextRow();
+                        ImGui::TableSetColumnIndex(1);
+                        ImGui::TextDisabled("No meshes match the current search.");
+                    }
+
+                    ImGui::EndTable();
+                }
+
+                drawDetailsSeparator();
+                Components::Mesh* selected = state.selectedMesh != 0
+                    ? Components::Mesh::FindById(state.selectedMesh)
+                    : nullptr;
+                if (!selected)
+                {
+                    ImGui::TextDisabled("Select a mesh to inspect it.");
+                }
+                else
+                {
+                    ImGui::Text("Mesh #%u", selected->GetId());
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Reload"))
+                    {
+                        if (selected->LoadModel(selected->GetSourcePath()))
+                        {
+                            ++hotReload.reloadCount;
+                            hotReload.lastEvent = "Mesh " + selected->GetSourcePath();
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Copy path"))
+                        ImGui::SetClipboardText(selected->GetSourcePath().c_str());
+                    ImGui::TextWrapped("Source: %s", selected->GetSourcePath().c_str());
+                    ImGui::Text("Asset: %s", FormatAssetId(selected->GetAssetId()).c_str());
+                    ImGui::Text("Vertices: %s   Indices: %s   Revision: %llu",
+                        FormatCount(selected->GetVertexCount()).c_str(),
+                        FormatCount(selected->GetIndexCount()).c_str(),
+                        static_cast<unsigned long long>(selected->GetRevision()));
+                    ImGui::Text("CPU memory: %s", FormatBytes(MeshMemoryBytes(*selected)).c_str());
+                }
+
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem(("Materials (" + std::to_string(materials.size()) + ")").c_str()))
+            {
+                std::vector<Components::Material*> visibleMaterials;
+                visibleMaterials.reserve(materials.size());
+                for (Components::Material* material : materials)
+                {
+                    if (!material)
+                        continue;
+                    const Scene::GameObject* owner = material->GetGameObject();
+                    const std::string haystack = std::to_string(material->GetId()) + " " +
+                        (owner ? owner->GetName() : std::string("unassigned")) + " " +
+                        material->GetTexturePath() + " " +
+                        RenderQueueName(material->GetRenderQueue());
+                    if (matches(haystack))
+                        visibleMaterials.push_back(material);
+                }
+
+                if (ImGui::BeginTable("##resources_materials", 6, tableFlags,
+                        ImVec2(0.0f, tableHeight())))
+                {
+                    ImGui::TableSetupScrollFreeze(0, 1);
+                    ImGui::TableSetupColumn("Id", ImGuiTableColumnFlags_WidthFixed |
+                        ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortAscending, 55.0f);
+                    ImGui::TableSetupColumn("Owner", ImGuiTableColumnFlags_WidthStretch, 1.5f);
+                    ImGui::TableSetupColumn("Color", ImGuiTableColumnFlags_WidthFixed |
+                        ImGuiTableColumnFlags_NoSort, 42.0f);
+                    ImGui::TableSetupColumn("Texture", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+                    ImGui::TableSetupColumn("Queue", ImGuiTableColumnFlags_WidthFixed, 105.0f);
+                    ImGui::TableSetupColumn("Shininess", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+                    ImGui::TableHeadersRow();
+
+                    ApplyTableSort(ImGui::TableGetSortSpecs(), visibleMaterials,
+                        [](const Components::Material* left, const Components::Material* right, int column)
+                        {
+                            const Scene::GameObject* leftOwner = left->GetGameObject();
+                            const Scene::GameObject* rightOwner = right->GetGameObject();
+                            switch (column)
+                            {
+                            case 0: return CompareValues(left->GetId(), right->GetId());
+                            case 1:
+                                return (leftOwner ? leftOwner->GetName() : std::string("unassigned"))
+                                    .compare(rightOwner ? rightOwner->GetName() : std::string("unassigned"));
+                            case 3: return left->GetTexturePath().compare(right->GetTexturePath());
+                            case 4: return CompareValues(left->GetRenderQueue(), right->GetRenderQueue());
+                            case 5: return CompareValues(left->GetShininess(), right->GetShininess());
+                            default: return 0;
+                            }
+                        });
+
+                    ImGuiListClipper clipper;
+                    clipper.Begin(static_cast<int>(visibleMaterials.size()));
+                    while (clipper.Step())
+                    {
+                        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                        {
+                            Components::Material* material =
+                                visibleMaterials[static_cast<std::size_t>(row)];
+                            const Scene::GameObject* owner = material->GetGameObject();
+                            ImGui::PushID(static_cast<int>(material->GetId()));
+                            ImGui::TableNextRow();
+
+                            ImGui::TableSetColumnIndex(0);
+                            const std::string id = std::to_string(material->GetId());
+                            if (ImGui::Selectable(id.c_str(), state.selectedMaterial == material->GetId(),
+                                    ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick))
+                                state.selectedMaterial = material->GetId();
+
+                            ImGui::TableSetColumnIndex(1);
+                            ImGui::TextUnformatted(owner ? owner->GetName().c_str() : "unassigned");
+                            ImGui::TableSetColumnIndex(2);
+                            const glm::vec4& color = material->GetColor();
+                            ImGui::ColorButton("##swatch", ImVec4(color.r, color.g, color.b, color.a),
+                                ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop |
+                                ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_AlphaPreview,
+                                ImVec2(18.0f, 18.0f));
+                            ImGui::TableSetColumnIndex(3);
+                            ImGui::TextUnformatted(material->GetTexturePath().empty()
+                                ? "-"
+                                : material->GetTexturePath().c_str());
+                            ImGui::TableSetColumnIndex(4);
+                            ImGui::TextUnformatted(RenderQueueName(material->GetRenderQueue()).c_str());
+                            ImGui::TableSetColumnIndex(5);
+                            ImGui::TextUnformatted(FormatFloatValue(material->GetShininess(), 1).c_str());
+                            ImGui::PopID();
+                        }
+                    }
+
+                    if (visibleMaterials.empty())
+                    {
+                        ImGui::TableNextRow();
+                        ImGui::TableSetColumnIndex(1);
+                        ImGui::TextDisabled("No materials match the current search.");
+                    }
+
+                    ImGui::EndTable();
+                }
+
+                drawDetailsSeparator();
+                Components::Material* selected = state.selectedMaterial != 0
+                    ? Components::Material::FindById(state.selectedMaterial)
+                    : nullptr;
+                if (!selected)
+                {
+                    ImGui::TextDisabled("Select a material to inspect it.");
+                }
+                else
+                {
+                    const Scene::GameObject* owner = selected->GetGameObject();
+                    const glm::vec4& color = selected->GetColor();
+                    const glm::vec3& ambient = selected->GetAmbient();
+                    const glm::vec3& specular = selected->GetSpecular();
+                    const Utils::ShaderReference& shader = selected->GetShader();
+
+                    ImGui::Text("Material #%u", selected->GetId());
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Reload texture"))
+                    {
+                        if (m_impl->pipeline && !selected->GetTexturePath().empty() &&
+                            m_impl->pipeline->ReloadTexture(selected->GetTexturePath()))
+                        {
+                            ++hotReload.reloadCount;
+                            hotReload.lastEvent = "Texture " + selected->GetTexturePath();
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Copy texture"))
+                        ImGui::SetClipboardText(selected->GetTexturePath().c_str());
+                    ImGui::Text("Owner: %s", owner ? owner->GetName().c_str() : "unassigned");
+                    ImGui::TextWrapped("Texture: %s",
+                        selected->GetTexturePath().empty() ? "-" : selected->GetTexturePath().c_str());
+                    ImGui::Text("Queue: %s   Transparent: %s",
+                        RenderQueueName(selected->GetRenderQueue()).c_str(),
+                        selected->IsTransparent() ? "yes" : "no");
+                    ImGui::Text("Color: %.3f %.3f %.3f %.3f", color.r, color.g, color.b, color.a);
+                    ImGui::Text("Ambient: %.3f %.3f %.3f   Specular: %.3f %.3f %.3f   Shininess: %.1f",
+                        ambient.r, ambient.g, ambient.b,
+                        specular.r, specular.g, specular.b, selected->GetShininess());
+                    const std::string shaderLabel = shader.IsValid()
+                        ? "variant " + FormatVariant(shader.variantHash)
+                        : "Default";
+                    ImGui::Text("Shader: %s", shaderLabel.c_str());
+                }
+
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem(("Textures (" + std::to_string(textures.size()) + ")").c_str()))
+            {
+                std::vector<TextureEntry> visibleTextures;
+                visibleTextures.reserve(textures.size());
+                for (const TextureEntry& entry : textures)
+                {
+                    if (matches(entry.path + " " + FormatAssetId(entry.assetId)))
+                        visibleTextures.push_back(entry);
+                }
+
+                if (ImGui::BeginTable("##resources_textures", 3, tableFlags,
+                        ImVec2(0.0f, tableHeight())))
+                {
+                    ImGui::TableSetupScrollFreeze(0, 1);
+                    ImGui::TableSetupColumn("Path", ImGuiTableColumnFlags_WidthStretch |
+                        ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortAscending, 2.0f);
+                    ImGui::TableSetupColumn("Asset", ImGuiTableColumnFlags_WidthFixed, 190.0f);
+                    ImGui::TableSetupColumn("Materials", ImGuiTableColumnFlags_WidthFixed, 90.0f);
+                    ImGui::TableHeadersRow();
+
+                    ApplyTableSort(ImGui::TableGetSortSpecs(), visibleTextures,
+                        [](const TextureEntry& left, const TextureEntry& right, int column)
+                        {
+                            switch (column)
+                            {
+                            case 0: return left.path.compare(right.path);
+                            case 1: return CompareValues(left.assetId, right.assetId);
+                            default: return CompareValues(left.materialCount, right.materialCount);
+                            }
+                        });
+
+                    ImGuiListClipper clipper;
+                    clipper.Begin(static_cast<int>(visibleTextures.size()));
+                    while (clipper.Step())
+                    {
+                        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                        {
+                            const TextureEntry& entry = visibleTextures[static_cast<std::size_t>(row)];
+                            ImGui::PushID(entry.path.c_str());
+                            ImGui::TableNextRow();
+
+                            ImGui::TableSetColumnIndex(0);
+                            if (ImGui::Selectable(entry.path.c_str(), state.selectedTexture == entry.path,
+                                    ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick))
+                                state.selectedTexture = entry.path;
+                            ImGui::TableSetColumnIndex(1);
+                            ImGui::TextUnformatted(FormatAssetId(entry.assetId).c_str());
+                            ImGui::TableSetColumnIndex(2);
+                            ImGui::TextUnformatted(FormatCount(entry.materialCount).c_str());
+                            ImGui::PopID();
+                        }
+                    }
+
+                    if (visibleTextures.empty())
+                    {
+                        ImGui::TableNextRow();
+                        ImGui::TableSetColumnIndex(0);
+                        ImGui::TextDisabled("No textures match the current search.");
+                    }
+
+                    ImGui::EndTable();
+                }
+
+                drawDetailsSeparator();
+                const auto selected = std::find_if(textures.begin(), textures.end(),
+                    [&state](const TextureEntry& entry) { return entry.path == state.selectedTexture; });
+                if (selected == textures.end())
+                {
+                    ImGui::TextDisabled("Select a texture to inspect it.");
+                }
+                else
+                {
+                    std::error_code error;
+                    const bool exists = std::filesystem::exists(selected->path, error);
+                    if (ImGui::SmallButton("Reload"))
+                    {
+                        if (m_impl->pipeline && m_impl->pipeline->ReloadTexture(selected->path))
+                        {
+                            ++hotReload.reloadCount;
+                            hotReload.lastEvent = "Texture " + selected->path;
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Copy path"))
+                        ImGui::SetClipboardText(selected->path.c_str());
+                    ImGui::SameLine();
+                    ImGui::Text("Disk: %s", exists ? "found" : "missing");
+                    ImGui::TextWrapped("Path: %s", selected->path.c_str());
+                    ImGui::Text("Asset: %s   Materials: %s",
+                        FormatAssetId(selected->assetId).c_str(),
+                        FormatCount(selected->materialCount).c_str());
+                }
+
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem(("Shaders (" + std::to_string(shaders.size()) + ")").c_str()))
+            {
+                std::vector<ShaderEntry> visibleShaders;
+                visibleShaders.reserve(shaders.size());
+                for (const ShaderEntry& entry : shaders)
+                {
+                    const std::string haystack = entry.pack
+                        ? "custom " + std::to_string(entry.variant)
+                        : "default";
+                    if (matches(haystack))
+                        visibleShaders.push_back(entry);
+                }
+
+                if (ImGui::BeginTable("##resources_shaders", 4, tableFlags,
+                        ImVec2(0.0f, tableHeight())))
+                {
+                    ImGui::TableSetupScrollFreeze(0, 1);
+                    ImGui::TableSetupColumn("Shader", ImGuiTableColumnFlags_WidthStretch |
+                        ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortAscending, 2.0f);
+                    ImGui::TableSetupColumn("Variant", ImGuiTableColumnFlags_WidthFixed, 120.0f);
+                    ImGui::TableSetupColumn("Materials", ImGuiTableColumnFlags_WidthFixed, 90.0f);
+                    ImGui::TableSetupColumn("Pack", ImGuiTableColumnFlags_WidthFixed, 180.0f);
+                    ImGui::TableHeadersRow();
+
+                    ApplyTableSort(ImGui::TableGetSortSpecs(), visibleShaders,
+                        [](const ShaderEntry& left, const ShaderEntry& right, int column)
+                        {
+                            switch (column)
+                            {
+                            case 0: return CompareValues(left.key, right.key);
+                            case 1: return CompareValues(left.variant, right.variant);
+                            case 2: return CompareValues(left.materialCount, right.materialCount);
+                            default: return CompareValues(
+                                reinterpret_cast<std::uintptr_t>(left.pack),
+                                reinterpret_cast<std::uintptr_t>(right.pack));
+                            }
+                        });
+
+                    ImGuiListClipper clipper;
+                    clipper.Begin(static_cast<int>(visibleShaders.size()));
+                    while (clipper.Step())
+                    {
+                        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                        {
+                            const ShaderEntry& entry = visibleShaders[static_cast<std::size_t>(row)];
+                            const std::string name = entry.pack ? "Custom shader" : "Default shader";
+                            ImGui::PushID(static_cast<int>(entry.key));
+                            ImGui::TableNextRow();
+
+                            ImGui::TableSetColumnIndex(0);
+                            if (ImGui::Selectable(name.c_str(),
+                                    state.shaderSelected && state.selectedShader == entry.key,
+                                    ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick))
+                            {
+                                state.selectedShader = entry.key;
+                                state.shaderSelected = true;
+                            }
+                            ImGui::TableSetColumnIndex(1);
+                            ImGui::TextUnformatted(entry.pack
+                                ? FormatVariant(entry.variant).c_str()
+                                : "-");
+                            ImGui::TableSetColumnIndex(2);
+                            ImGui::TextUnformatted(FormatCount(entry.materialCount).c_str());
+                            ImGui::TableSetColumnIndex(3);
+                            ImGui::Text("%p", static_cast<const void*>(entry.pack));
+                            ImGui::PopID();
+                        }
+                    }
+
+                    if (visibleShaders.empty())
+                    {
+                        ImGui::TableNextRow();
+                        ImGui::TableSetColumnIndex(0);
+                        ImGui::TextDisabled("No shader variants match the current search.");
+                    }
+
+                    ImGui::EndTable();
+                }
+
+                drawDetailsSeparator();
+                const auto selected = std::find_if(shaders.begin(), shaders.end(),
+                    [&state](const ShaderEntry& entry)
+                    {
+                        return state.shaderSelected && entry.key == state.selectedShader;
+                    });
+                if (selected == shaders.end())
+                {
+                    ImGui::TextDisabled("Select a shader variant to inspect it.");
+                }
+                else
+                {
+                    ImGui::Text("Shader: %s", selected->pack ? "Custom shader" : "Default shader");
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Reload pack"))
+                    {
+                        if (m_impl->pipeline && m_impl->pipeline->ReloadShaderPack())
+                        {
+                            ++hotReload.reloadCount;
+                            hotReload.lastEvent = "Shader pack";
+                        }
+                    }
+                    ImGui::Text("Variant: 0x%08X   Materials: %s",
+                        selected->variant, FormatCount(selected->materialCount).c_str());
+                    ImGui::Text("Pack: %p", static_cast<const void*>(selected->pack));
+                }
+
+                ImGui::EndTabItem();
+            }
+
+            ImGui::EndTabBar();
+        }
+
+        ImGui::End();
+    }
+
     void Debug::DrawLogger()
     {
         if (!m_impl->initialized || !m_impl->context || !m_impl->visible)
@@ -1165,6 +2002,9 @@ namespace Singularity
             {
                 if (texture.descriptorSet != 0)
                 {
+                    if (m_impl->pipeline)
+                        m_impl->pipeline->WaitDebugIdle();
+
                     ImGui_ImplVulkan_RemoveTexture(
                         reinterpret_cast<VkDescriptorSet>(texture.descriptorSet));
                 }
@@ -1208,3 +2048,4 @@ namespace Singularity
     }
 #endif
 }
+#endif

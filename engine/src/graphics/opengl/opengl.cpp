@@ -1,13 +1,17 @@
 #include "singularity/graphics/opengl/opengl.h"
 #include "singularity/graphics/window.h"
 #include "singularity/graphics/vertices.h"
+#ifdef SINGULARITY_ENABLE_DEBUG
 #include "singularity/debug/debug.h"
+#endif
 #include "singularity/utils/resources.h"
 #include "singularity/utils/logger.h"
 #include <SDL3/SDL.h>
+#ifdef SINGULARITY_ENABLE_DEBUG
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
+#endif
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -97,7 +101,7 @@ namespace Singularity
             if (!GetOrCreateShader(Utils::ShaderReference{}))
                 throw std::runtime_error("OpenGL shaders are missing from shaders/shaders.spk");
 
-            m_texture = Texture("assets/texture.png");
+            m_texture = Texture(CreateWhiteTextureData());
             m_sampler = Sampler(Singularity::SamplerCreateInfo{
                 TextureFilter::eLinear,
                 TextureFilter::eLinear,
@@ -112,6 +116,7 @@ namespace Singularity
             });
         }
 
+#ifdef SINGULARITY_ENABLE_DEBUG
         bool OpenGLRenderPipeline::InitDebug(Debug& debug)
         {
             if (!m_context || !m_window)
@@ -154,6 +159,42 @@ namespace Singularity
             (void)debug;
             ImGui_ImplOpenGL3_NewFrame();
         }
+
+        bool OpenGLRenderPipeline::ReloadTexture(const std::string& path)
+        {
+            if (path.empty())
+                return false;
+
+            m_sceneTextures.erase(path);
+            return true;
+        }
+
+        bool OpenGLRenderPipeline::ReloadShaderPack()
+        {
+            if (!m_shaderPack)
+                return false;
+
+            Shader::Unbind();
+
+            try
+            {
+                if (!m_shaderPack->LoadFromFile("shaders/shaders.spk"))
+                {
+                    Utils::Logger::LogWarning("OpenGL", "Failed to reload shaders/shaders.spk");
+                    return false;
+                }
+            }
+            catch (const std::exception& exception)
+            {
+                Utils::Logger::LogWarning("OpenGL",
+                    "Failed to reload shaders/shaders.spk: " + std::string(exception.what()));
+                return false;
+            }
+
+            m_shaders.clear();
+            return true;
+        }
+#endif
 
         void OpenGLRenderPipeline::Draw()
         {
@@ -204,8 +245,10 @@ namespace Singularity
                 ? static_cast<float>(renderWidth) / static_cast<float>(renderHeight)
                 : 1.0f;
 
+#ifdef SINGULARITY_ENABLE_DEBUG
             if (m_debug)
                 m_debug->Frame();
+#endif
 
             Scene::Scene* scene = GetRenderScene();
             if (scene)
@@ -227,8 +270,10 @@ namespace Singularity
                     glViewport(0, 0, drawableWidth, drawableHeight);
             }
 
+#ifdef SINGULARITY_ENABLE_DEBUG
             if (m_debug)
                 m_debug->RenderOpenGL();
+#endif
 
             m_statistics.meshes = static_cast<uint32_t>(m_sceneMeshes.size());
             m_statistics.textures = static_cast<uint32_t>(m_sceneTextures.size());
@@ -291,6 +336,7 @@ namespace Singularity
                 ubo.color = mesh.color;
                 ubo.materialAmbient = glm::vec4(mesh.ambient, 1.0f);
                 ubo.materialSpecular = glm::vec4(mesh.specular, mesh.shininess);
+                ubo.useTexture = mesh.texturePath.empty() ? 0u : 1u;
                 m_uniformBuffer.Update(ubo);
 
                 Texture& texture = GetOrCreateTexture(mesh.texturePath);

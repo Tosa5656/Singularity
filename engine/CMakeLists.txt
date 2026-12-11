@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SingularityLib VERSION 0.4.5 LANGUAGES C CXX)
+project(SingularityLib VERSION 0.4.6 LANGUAGES C CXX)
 
 configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/include/singularity_info.h.in"
@@ -9,6 +9,7 @@ configure_file(
 
 option(SINGULARITY_ENABLE_OPENGL "Enable OpenGL backend" ON)
 option(SINGULARITY_ENABLE_VULKAN "Enable Vulkan backend" ON)
+option(SINGULARITY_ENABLE_DEBUG "Enable the debug UI and resource hot reload in Debug builds" ON)
 
 set(LIBRARY_SOURCES src/graphics/window.cpp
         src/graphics/texture.cpp
@@ -32,9 +33,7 @@ set(LIBRARY_SOURCES src/graphics/window.cpp
         src/core/engine_loop.cpp
         src/core/application.cpp
         src/core/id.cpp
-        src/reflection/type_registry.cpp
-        src/debug/debug.cpp
-        src/debug/property_editor.cpp)
+        src/reflection/type_registry.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/shaders.cpp
         src/graphics/opengl/buffer.cpp
@@ -64,6 +63,16 @@ include(GenerateExportHeader)
 
 add_library(SingularityLib SHARED ${LIBRARY_SOURCES} src/stb_image.cpp)
 singularity_enable_warnings(SingularityLib)
+
+if(SINGULARITY_ENABLE_DEBUG)
+    message("Debug UI enabled for Debug builds")
+    target_compile_definitions(SingularityLib PUBLIC $<$<CONFIG:Debug>:SINGULARITY_ENABLE_DEBUG>)
+    target_sources(SingularityLib PRIVATE
+        $<$<CONFIG:Debug>:src/debug/debug.cpp>
+        $<$<CONFIG:Debug>:src/debug/property_editor.cpp>)
+else()
+    message("Debug UI disabled")
+endif()
 
 generate_export_header(SingularityLib
     EXPORT_MACRO_NAME SINGULARITY_EXPORT

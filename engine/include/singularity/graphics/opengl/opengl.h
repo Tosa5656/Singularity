@@ -42,9 +42,13 @@ namespace Singularity
             void Draw() override;
             void Destroy() override;
 
+#ifdef SINGULARITY_ENABLE_DEBUG
             bool InitDebug(Debug& debug) override;
             void ShutdownDebug(Debug& debug) override;
             void NewDebugFrame(Debug& debug) override;
+            bool ReloadTexture(const std::string& path) override;
+            bool ReloadShaderPack() override;
+#endif
 
         private:
             struct SceneMesh

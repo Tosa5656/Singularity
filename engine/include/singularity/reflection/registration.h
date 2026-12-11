@@ -1,5 +1,8 @@
 #pragma once
 
+#ifndef SINGULARITY_REFLECTION_REGISTRATION_H
+#define SINGULARITY_REFLECTION_REGISTRATION_H
+
 #include <memory>
 #include <type_traits>
 
@@ -98,3 +101,4 @@ public:                                                                         
                 &Class::Member,                                                           \
                 ::Singularity::Reflection::MakeMeta(__VA_ARGS__));                        \
         }())
+#endif

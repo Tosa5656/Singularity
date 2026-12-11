@@ -1,7 +1,9 @@
 #include <singularity/singularity.h>
 #include <singularity/utils/logger.h>
 
+#ifdef SINGULARITY_ENABLE_DEBUG
 #include <imgui.h>
+#endif
 
 #include <cmath>
 #include <exception>
@@ -26,6 +28,7 @@ SINGULARITY_REGISTER_COMPONENT(Rotator, Singularity::Components::Component, Sing
         DisplayName("Degrees Per Second"));
 }
 
+#ifdef SINGULARITY_ENABLE_DEBUG
 static void DrawRenderTargetUi(Debug& debug)
 {
     Window* window = debug.GetWindow();
@@ -98,8 +101,10 @@ static void DrawRenderTargetUi(Debug& debug)
 
     debug.DrawSceneHierarchy(*scene);
     debug.DrawPerformance();
+    debug.DrawResourceBrowser();
     debug.DrawLogger();
 }
+#endif
 
 static int RunApplication()
 {
@@ -153,6 +158,7 @@ static int RunApplication()
     window->SetRenderTarget(&openGlRenderTarget);
     window2->SetRenderTarget(&vulkanRenderTarget);
 
+#ifdef SINGULARITY_ENABLE_DEBUG
     Debug openGlDebug;
     Debug vulkanDebug;
 
@@ -173,6 +179,7 @@ static int RunApplication()
     }
     else
         Utils::Logger::LogError("ImGui", vulkanDebugInit.GetError().GetMessage(), Utils::LoggerErrorType::NonCritical);
+#endif
 
     Utils::Logger::LogInfo(
         "Example",
@@ -252,7 +259,6 @@ static int RunApplication()
         groundRenderer->SetMesh(planeMesh);
         Material* groundMaterial = ground->AddComponent<Material>();
         groundMaterial->SetColor(glm::vec4(0.55f, 0.58f, 0.62f, 1.0f));
-        groundMaterial->SetTexturePath("assets/texture.png");
         groundMaterial->SetAmbient(glm::vec3(0.6f));
         groundMaterial->SetSpecular(glm::vec3(0.15f));
         groundMaterial->SetShininess(16.0f);
@@ -324,7 +330,7 @@ static int RunApplication()
     const bool sceneValid = cameraA && cameraB && groundRenderer && groundMaterial &&
         cubeMesh && planeMesh &&
         groundRenderer->GetMesh() == planeMesh &&
-        groundMaterial->GetTexturePath() == "assets/texture.png";
+        groundMaterial->GetTexturePath().empty();
 
     Utils::Logger::LogInfo("Serialization",
         std::string("scene.scene ") + (loadedFromFile ? "loaded" : "created") +
@@ -401,8 +407,10 @@ static int RunApplication()
 
     application.Run(scene);
 
+#ifdef SINGULARITY_ENABLE_DEBUG
     openGlDebug.Shutdown();
     vulkanDebug.Shutdown();
+#endif
 
     application.Destroy();
 

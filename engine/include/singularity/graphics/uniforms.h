@@ -35,6 +35,7 @@ namespace Singularity
         alignas(16) glm::vec4 materialSpecular;
         alignas(16) GPULight lights[kMaxLights];
         alignas(16) uint32_t lightCount = 0;
+        uint32_t useTexture = 0;
     };
 
     static_assert(sizeof(GPULight) == 96, "GPULight must match the shader layout");
@@ -42,8 +43,11 @@ namespace Singularity
                   "UniformBufferObject.lights offset must match the shader");
     static_assert(offsetof(UniformBufferObject, lightCount) == 320 + kMaxLights * sizeof(GPULight),
                   "UniformBufferObject.lightCount offset must match the shader");
+    static_assert(offsetof(UniformBufferObject, useTexture) ==
+                      offsetof(UniformBufferObject, lightCount) + sizeof(uint32_t),
+                  "UniformBufferObject.useTexture offset must match the shader");
     static_assert(sizeof(UniformBufferObject) ==
-                      ((offsetof(UniformBufferObject, lightCount) + sizeof(uint32_t) + 15u) / 16u) * 16u,
+                      ((offsetof(UniformBufferObject, useTexture) + sizeof(uint32_t) + 15u) / 16u) * 16u,
                   "UniformBufferObject size must match the shader");
 
     inline void FillLightData(UniformBufferObject& ubo, const std::vector<LightData>& lights)

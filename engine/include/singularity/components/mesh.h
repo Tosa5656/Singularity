@@ -40,6 +40,7 @@ namespace Singularity
 
             static Mesh* FindById(uint32_t id);
             static Mesh* FindByAssetId(AssetId assetId);
+            static std::vector<Mesh*> GetAll();
             static bool IsAlive(uint32_t id);
 
             void Serialize(Serialization::Json& json) const override;

@@ -36,7 +36,9 @@
 #include "serialization/value.h"
 #include "serialization/scene_serializer.h"
 
+#ifdef SINGULARITY_ENABLE_DEBUG
 #include "debug/debug.h"
+#endif
 
 #include "utils/input.h"
 #include "utils/resources.h"
