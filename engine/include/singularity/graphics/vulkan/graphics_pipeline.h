@@ -26,7 +26,8 @@ namespace Singularity
                                       vk::DescriptorSetLayout descriptorSetLayout = nullptr,
                                       vk::Format depthFormat = vk::Format::eUndefined,
                                       bool transparent = false,
-                                      vk::Format colorFormat = vk::Format::eUndefined);
+                                      vk::Format colorFormat = vk::Format::eUndefined,
+                                      vk::PolygonMode polygonMode = vk::PolygonMode::eFill);
             ~GraphicsPipeline() = default;
 
             GraphicsPipeline(const GraphicsPipeline&) = delete;

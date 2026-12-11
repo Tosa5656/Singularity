@@ -303,7 +303,7 @@ static int RunApplication()
     if (!appObject)
         appObject = scene.CreateGameObject("Application");
     if (!appObject->GetComponent<AppController>())
-        appObject->AddComponent<AppController>(application, *window);
+        appObject->AddComponent<AppController>(application, *window2);
 
     GameObject* resizerObject = scene.GetGameObject("Render Target Resizer");
     if (!resizerObject)

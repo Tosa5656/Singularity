@@ -48,6 +48,8 @@ namespace Singularity
             void NewDebugFrame(Debug& debug) override;
             bool ReloadTexture(const std::string& path) override;
             bool ReloadShaderPack() override;
+            void SetWireframe(bool enabled) override;
+            bool IsWireframe() override;
 #endif
 
         private:

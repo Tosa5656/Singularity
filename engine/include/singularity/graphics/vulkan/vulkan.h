@@ -69,6 +69,8 @@ namespace Singularity
             bool ReloadTexture(const std::string& path) override;
             bool ReloadShaderPack() override;
             void WaitDebugIdle() override;
+            void SetWireframe(bool enabled) override;
+            bool IsWireframe() override;
 #endif
 
         private:
@@ -107,6 +109,11 @@ namespace Singularity
             };
 
             void RefreshSwapChain();
+            vk::PolygonMode GetScenePolygonMode() const;
+#ifdef SINGULARITY_ENABLE_DEBUG
+            void RefreshWireframePipelines();
+            bool m_appliedWireframe = false;
+#endif
             void UpdateSceneUniformBuffers(uint32_t frameIndex,
                                            const SceneDrawData& sceneData,
                                            const vk::Extent2D& extent);

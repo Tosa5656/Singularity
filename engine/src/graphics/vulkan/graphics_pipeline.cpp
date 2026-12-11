@@ -16,7 +16,8 @@ namespace Singularity
                                            vk::DescriptorSetLayout descriptorSetLayout,
                                            vk::Format depthFormat,
                                            bool transparent,
-                                           vk::Format colorFormat)
+                                           vk::Format colorFormat,
+                                           vk::PolygonMode polygonMode)
         {
             if (!device || !device->GetDevice())
                 throw std::runtime_error("Cannot create a graphics pipeline without a logical device");
@@ -55,7 +56,7 @@ namespace Singularity
             vk::PipelineRasterizationStateCreateInfo rasterizer;
             rasterizer.depthClampEnable = vk::False;
             rasterizer.rasterizerDiscardEnable = vk::False;
-            rasterizer.polygonMode = vk::PolygonMode::eFill;
+            rasterizer.polygonMode = polygonMode;
             rasterizer.cullMode = vk::CullModeFlagBits::eBack;
             rasterizer.frontFace = vk::FrontFace::eCounterClockwise;
             rasterizer.depthBiasEnable = vk::False;

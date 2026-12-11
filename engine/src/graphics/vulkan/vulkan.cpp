@@ -41,7 +41,7 @@ namespace Singularity
             }
         }
 
-        VulkanRenderPipeline::VulkanRenderPipeline() = default;
+        VulkanRenderPipeline::VulkanRenderPipeline() {}
 
         VulkanRenderPipeline::~VulkanRenderPipeline() = default;
 
@@ -129,14 +129,18 @@ namespace Singularity
                 &m_shader,
                 **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                 depthFormat,
-                false);
+                false,
+                m_swapChain.GetSurfaceFormat().format,
+                GetScenePolygonMode());
             m_transparentPipeline = GraphicsPipeline(
                 &m_device,
                 &m_swapChain,
                 &m_shader,
                 **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                 depthFormat,
-                true);
+                true,
+                m_swapChain.GetSurfaceFormat().format,
+                GetScenePolygonMode());
             m_commandBuffers = CommandBuffer(
                 &m_device,
                 &m_swapChain,
@@ -288,7 +292,61 @@ namespace Singularity
             if (m_device.GetDevice())
                 m_device.GetDevice()->waitIdle();
         }
+
+        void VulkanRenderPipeline::SetWireframe(bool enabled)
+        {
+            if (enabled && m_isInitialized &&
+                !m_physicalDevice.GetDevice()->getFeatures().fillModeNonSolid)
+            {
+                Utils::Logger::LogWarning("Vulkan", "Wireframe is not supported by this GPU");
+                return;
+            }
+            m_wireframe = enabled;
+        }
+
+        bool VulkanRenderPipeline::IsWireframe()
+        {
+            return m_wireframe;
+        }
 #endif
+
+#ifdef SINGULARITY_ENABLE_DEBUG
+        void VulkanRenderPipeline::RefreshWireframePipelines()
+        {
+            if (m_wireframe == m_appliedWireframe)
+                return;
+
+            m_device.GetDevice()->waitIdle();
+            m_appliedWireframe = m_wireframe;
+            m_sceneDraws.clear();
+            m_commandBuffers = CommandBuffer();
+            m_sceneShaders.clear();
+            m_targetGraphicsPipeline = GraphicsPipeline();
+            m_targetTransparentPipeline = GraphicsPipeline();
+            m_graphicsPipeline = GraphicsPipeline(
+                &m_device, &m_swapChain, &m_shader,
+                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                m_depthFormat, false, m_swapChain.GetSurfaceFormat().format,
+                GetScenePolygonMode());
+            m_transparentPipeline = GraphicsPipeline(
+                &m_device, &m_swapChain, &m_shader,
+                **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
+                m_depthFormat, true, m_swapChain.GetSurfaceFormat().format,
+                GetScenePolygonMode());
+            m_commandBuffers = CommandBuffer(
+                &m_device, &m_swapChain, &m_graphicsPipeline, &m_depthBuffers,
+                MaxFramesInFlight, &m_transparentPipeline);
+        }
+#endif
+
+        vk::PolygonMode VulkanRenderPipeline::GetScenePolygonMode() const
+        {
+#ifdef SINGULARITY_ENABLE_DEBUG
+            return m_appliedWireframe ? vk::PolygonMode::eLine : vk::PolygonMode::eFill;
+#else
+            return vk::PolygonMode::eFill;
+#endif
+        }
 
         void VulkanRenderPipeline::LoadLibrary()
         {
@@ -348,14 +406,18 @@ namespace Singularity
                 &m_shader,
                 **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                 depthFormat,
-                false);
+                false,
+                m_swapChain.GetSurfaceFormat().format,
+                GetScenePolygonMode());
             m_transparentPipeline = GraphicsPipeline(
                 &m_device,
                 &m_swapChain,
                 &m_shader,
                 **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                 depthFormat,
-                true);
+                true,
+                m_swapChain.GetSurfaceFormat().format,
+                GetScenePolygonMode());
             m_commandBuffers = CommandBuffer(
                 &m_device,
                 &m_swapChain,
@@ -516,7 +578,8 @@ namespace Singularity
                     **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                     m_depthFormat,
                     false,
-                    m_activeColorFormat);
+                    m_activeColorFormat,
+                    GetScenePolygonMode());
                 sceneShader.transparentPipeline = GraphicsPipeline(
                     &m_device,
                     &m_swapChain,
@@ -524,7 +587,8 @@ namespace Singularity
                     **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                     m_depthFormat,
                     true,
-                    m_activeColorFormat);
+                    m_activeColorFormat,
+                    GetScenePolygonMode());
                 sceneShader.lastUsedFrame = m_frameCounter;
 
                 auto [it, inserted] = m_sceneShaders.emplace(key, std::move(sceneShader));
@@ -769,6 +833,10 @@ namespace Singularity
             if (!m_device.GetDevice() || !m_swapChain.GetSwapChain() || m_commandBuffers.GetFrameCount() == 0)
                 return;
 
+#ifdef SINGULARITY_ENABLE_DEBUG
+            RefreshWireframePipelines();
+#endif
+
             if (m_window)
             {
                 uint32_t width = 0;
@@ -825,7 +893,8 @@ namespace Singularity
                     **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                     targetDepthFormat,
                     false,
-                    desiredColorFormat);
+                    desiredColorFormat,
+                    GetScenePolygonMode());
                 m_targetTransparentPipeline = GraphicsPipeline(
                     &m_device,
                     &m_swapChain,
@@ -833,7 +902,8 @@ namespace Singularity
                     **m_uniformDescriptorSetLayout.GetDescriptorSetLayout(),
                     targetDepthFormat,
                     true,
-                    desiredColorFormat);
+                    desiredColorFormat,
+                    GetScenePolygonMode());
             }
 
             vk::raii::Device* device = m_device.GetDevice();

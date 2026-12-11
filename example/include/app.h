@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 #include <string>
@@ -42,8 +42,12 @@ public:
 
         if (input->IsPressed(KeyCode::E))
             Logger::LogError("Example Game", "Test critical error", LoggerErrorType::Critical);
-    }
 
+#ifdef SINGULARITY_ENABLE_DEBUG
+        if (input->IsPressed(KeyCode::W))
+            m_window.GetDebug()->SetWireframe(!m_window.GetPipeline()->IsWireframe());
+#endif
+    }
 private:
     Application& m_application;
     Window& m_window;

@@ -1043,6 +1043,14 @@ namespace Singularity
         ImGui::End();
     }
 
+    void Debug::SetWireframe(bool enabled)
+    {
+        if (!m_impl->initialized || !m_impl->context || !m_impl->pipeline)
+            return;
+
+        m_impl->pipeline->SetWireframe(enabled);
+    }
+
     void Debug::DrawResourceBrowser()
     {
         if (!m_impl->initialized || !m_impl->context || !m_impl->visible)

@@ -184,6 +184,9 @@ namespace Singularity
                 vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT> featureChain;
 
             featureChain.get<vk::PhysicalDeviceFeatures2>().features.samplerAnisotropy = vk::True;
+#ifdef SINGULARITY_ENABLE_DEBUG
+            featureChain.get<vk::PhysicalDeviceFeatures2>().features.fillModeNonSolid = physicalDevice->GetDevice()->getFeatures().fillModeNonSolid;
+#endif
             featureChain.get<vk::PhysicalDeviceVulkan11Features>().shaderDrawParameters = true;
             featureChain.get<vk::PhysicalDeviceVulkan13Features>().dynamicRendering = true;
             featureChain.get<vk::PhysicalDeviceVulkan13Features>().synchronization2 = true;

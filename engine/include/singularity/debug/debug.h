@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <glm/glm.hpp>
 #include <string_view>
 #include <vector>
 
@@ -100,6 +101,7 @@ namespace Singularity
         void DrawLogger();
         void DrawPerformance();
         void DrawResourceBrowser();
+        void SetWireframe(bool enabled);
 
         [[nodiscard]] std::optional<TextureView> GetTexture(RenderTarget& target);
 

@@ -93,9 +93,7 @@ namespace Singularity
             return false;
         }
 
-        virtual void WaitDebugIdle()
-        {
-        }
+        virtual void WaitDebugIdle() {}
 #endif
 
         void SetScene(Scene::Scene* scene) { m_scene = scene; }
@@ -112,6 +110,8 @@ namespace Singularity
 
 #ifdef SINGULARITY_ENABLE_DEBUG
         [[nodiscard]] Debug* GetDebug() const { return m_debug; }
+        virtual void SetWireframe(bool enabled) { m_wireframe = enabled; }
+        virtual bool IsWireframe() { return m_wireframe; }
 #endif
         [[nodiscard]] const RenderStatistics& GetStatistics() const { return m_statistics; }
 
@@ -129,6 +129,7 @@ namespace Singularity
         RenderTarget* m_renderTarget = nullptr;
 #ifdef SINGULARITY_ENABLE_DEBUG
         Debug* m_debug = nullptr;
+        bool m_wireframe;
 #endif
         bool m_isInitialized = false;
         RenderStatistics m_statistics;

@@ -35,7 +35,7 @@ namespace Singularity
             }
         }
 
-        OpenGLRenderPipeline::OpenGLRenderPipeline() = default;
+        OpenGLRenderPipeline::OpenGLRenderPipeline() {}
 
         OpenGLRenderPipeline::~OpenGLRenderPipeline()
         {
@@ -194,6 +194,16 @@ namespace Singularity
             m_shaders.clear();
             return true;
         }
+
+        void OpenGLRenderPipeline::SetWireframe(bool enabled)
+        {
+            m_wireframe = enabled;
+        }
+
+        bool OpenGLRenderPipeline::IsWireframe()
+        {
+            return m_wireframe;
+        }
 #endif
 
         void OpenGLRenderPipeline::Draw()
@@ -240,6 +250,13 @@ namespace Singularity
             if (renderWidth > 0 && renderHeight > 0)
                 glViewport(
                     0, 0, static_cast<GLsizei>(renderWidth), static_cast<GLsizei>(renderHeight));
+
+#ifdef SINGULARITY_ENABLE_DEBUG
+            if (m_wireframe)
+                glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+            else
+                glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+#endif
 
             const float aspect = (renderWidth > 0 && renderHeight > 0)
                 ? static_cast<float>(renderWidth) / static_cast<float>(renderHeight)
