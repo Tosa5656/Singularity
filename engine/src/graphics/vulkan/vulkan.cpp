@@ -699,6 +699,8 @@ namespace Singularity
                     return;
             }
 
+            BeginFrameStatistics();
+
             RenderTarget* target = GetRenderTarget();
             if (target)
             {
@@ -881,6 +883,27 @@ namespace Singularity
                 RefreshSwapChain();
 
             EvictUnusedSceneResources();
+
+            const vk::Extent2D statisticsExtent = target
+                ? vk::Extent2D(target->GetWidth(), target->GetHeight())
+                : m_swapChain.GetExtent();
+            m_statistics.width = statisticsExtent.width;
+            m_statistics.height = statisticsExtent.height;
+            m_statistics.drawCalls = static_cast<std::uint32_t>(m_sceneDraws.size());
+            m_statistics.meshes = static_cast<std::uint32_t>(m_sceneMeshes.size());
+            m_statistics.textures = static_cast<std::uint32_t>(m_sceneTextures.size());
+            m_statistics.shaders = static_cast<std::uint32_t>(m_sceneShaders.size());
+            m_statistics.vertices = 0;
+            m_statistics.indices = 0;
+            for (const MeshData& mesh : m_sceneData.meshes)
+            {
+                if (!mesh.vertices || !mesh.indices)
+                    continue;
+                m_statistics.vertices += mesh.vertices->size();
+                m_statistics.indices += mesh.indices->size();
+            }
+
+            EndFrameStatistics();
 
             m_currentFrame = (m_currentFrame + 1) % MaxFramesInFlight;
         }

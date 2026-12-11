@@ -1,5 +1,8 @@
 #pragma once
 
+#include <chrono>
+#include <cstdint>
+
 #include <singularitylib_export.h>
 
 #include "rendertarget.h"
@@ -21,6 +24,20 @@ namespace Singularity
     }
 
     class Debug;
+
+    struct SINGULARITY_EXPORT RenderStatistics
+    {
+        float frameTimeMs = 0.0f;
+        float renderTimeMs = 0.0f;
+        std::uint32_t drawCalls = 0;
+        std::uint32_t meshes = 0;
+        std::uint32_t textures = 0;
+        std::uint32_t shaders = 0;
+        std::uint64_t vertices = 0;
+        std::uint64_t indices = 0;
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+    };
 
     class SINGULARITY_EXPORT RenderPipeline
     {
@@ -74,10 +91,14 @@ namespace Singularity
         [[nodiscard]] RenderTarget* GetRenderTarget() const { return m_renderTarget; }
 
         [[nodiscard]] Debug* GetDebug() const { return m_debug; }
+        [[nodiscard]] const RenderStatistics& GetStatistics() const { return m_statistics; }
 
         Scene::Scene* GetRenderScene() const;
         [[nodiscard]] Components::Camera* GetRenderCamera() const;
     protected:
+        void BeginFrameStatistics();
+        void EndFrameStatistics();
+
         ApplicationProperties* m_applicationProperties = nullptr;
         Window* m_window = nullptr;
         Scene::Scene* m_scene = nullptr;
@@ -86,6 +107,12 @@ namespace Singularity
         RenderTarget* m_renderTarget = nullptr;
         Debug* m_debug = nullptr;
         bool m_isInitialized = false;
+        RenderStatistics m_statistics;
+
+    private:
+        std::chrono::steady_clock::time_point m_statisticsFrameStart;
+        std::chrono::steady_clock::time_point m_statisticsPreviousFrameStart;
+        bool m_statisticsHasPreviousFrame = false;
     };
 
     class SINGULARITY_EXPORT NoneRenderPipeline : public Singularity::RenderPipeline

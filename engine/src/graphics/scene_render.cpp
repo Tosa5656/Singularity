@@ -17,6 +17,26 @@
 
 namespace Singularity
 {
+    void RenderPipeline::BeginFrameStatistics()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (m_statisticsHasPreviousFrame)
+        {
+            m_statistics.frameTimeMs = std::chrono::duration<float, std::milli>(
+                now - m_statisticsPreviousFrameStart).count();
+        }
+
+        m_statisticsFrameStart = now;
+        m_statisticsPreviousFrameStart = now;
+        m_statisticsHasPreviousFrame = true;
+    }
+
+    void RenderPipeline::EndFrameStatistics()
+    {
+        m_statistics.renderTimeMs = std::chrono::duration<float, std::milli>(
+            std::chrono::steady_clock::now() - m_statisticsFrameStart).count();
+    }
+
     Scene::Scene* RenderPipeline::GetRenderScene() const
     {
         if (m_scene && Scene::Scene::IsAlive(m_scene))

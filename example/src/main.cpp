@@ -97,6 +97,7 @@ static void DrawRenderTargetUi(Debug& debug)
     ImGui::End();
 
     debug.DrawSceneHierarchy(*scene);
+    debug.DrawPerformance();
     debug.DrawLogger();
 }
 

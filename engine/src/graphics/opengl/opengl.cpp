@@ -169,6 +169,7 @@ namespace Singularity
             }
 
             ++m_frameCounter;
+            BeginFrameStatistics();
 
             int drawableWidth = 0;
             int drawableHeight = 0;
@@ -182,6 +183,12 @@ namespace Singularity
                 target ? target->GetWidth() : static_cast<uint32_t>(drawableWidth);
             const uint32_t renderHeight =
                 target ? target->GetHeight() : static_cast<uint32_t>(drawableHeight);
+
+            m_statistics.width = renderWidth;
+            m_statistics.height = renderHeight;
+            m_statistics.drawCalls = 0;
+            m_statistics.vertices = 0;
+            m_statistics.indices = 0;
 
             if (target)
                 target->Bind();
@@ -222,6 +229,11 @@ namespace Singularity
 
             if (m_debug)
                 m_debug->RenderOpenGL();
+
+            m_statistics.meshes = static_cast<uint32_t>(m_sceneMeshes.size());
+            m_statistics.textures = static_cast<uint32_t>(m_sceneTextures.size());
+            m_statistics.shaders = static_cast<uint32_t>(m_shaders.size());
+            EndFrameStatistics();
 
             SDL_GL_SwapWindow(sdlWindow);
         }
@@ -287,6 +299,10 @@ namespace Singularity
                 SceneMesh& sceneMesh = GetOrCreateSceneMesh(mesh);
                 sceneMesh.vertexBuffer.BindVertexArray();
                 glDrawElements(GL_TRIANGLES, sceneMesh.indexBuffer.GetIndicesCount(), GL_UNSIGNED_INT, nullptr);
+
+                ++m_statistics.drawCalls;
+                m_statistics.vertices += mesh.vertices->size();
+                m_statistics.indices += mesh.indices->size();
             }
 
             glDepthMask(GL_TRUE);

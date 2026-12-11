@@ -1,13 +1,35 @@
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <psapi.h>
+#elif defined(__linux__)
+#include <unistd.h>
+#elif defined(__APPLE__)
+#include <mach/mach.h>
+#endif
+
 #include "singularity/debug/debug.h"
 #include "property_editor.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cfloat>
+#include <cstddef>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
+
+#include <SDL3/SDL.h>
 
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
@@ -72,6 +94,85 @@ namespace Singularity
                     character = ' ';
             }
             return result;
+        }
+
+        std::string FormatBytes(std::uint64_t bytes)
+        {
+            constexpr const char* kUnits[] = { "B", "KB", "MB", "GB", "TB" };
+            double value = static_cast<double>(bytes);
+            int unit = 0;
+            while (value >= 1024.0 && unit < 4)
+            {
+                value /= 1024.0;
+                ++unit;
+            }
+
+            char buffer[64];
+            std::snprintf(buffer, sizeof(buffer), "%.2f %s", value, kUnits[unit]);
+            return buffer;
+        }
+
+        std::string FormatCount(std::uint64_t value)
+        {
+            std::string text = std::to_string(value);
+            const std::ptrdiff_t length = static_cast<std::ptrdiff_t>(text.size());
+            for (std::ptrdiff_t index = length - 3; index > 0; index -= 3)
+                text.insert(static_cast<size_t>(index), " ");
+            return text;
+        }
+
+#if defined(_WIN32)
+        using GetProcessMemoryInfoProc = BOOL(WINAPI*)(
+            HANDLE, PPROCESS_MEMORY_COUNTERS, DWORD);
+
+        GetProcessMemoryInfoProc LoadProcessMemoryInfoProcedure(HMODULE module, const char* name)
+        {
+            FARPROC address = module ? GetProcAddress(module, name) : nullptr;
+            GetProcessMemoryInfoProc procedure = nullptr;
+            static_assert(sizeof(procedure) == sizeof(address));
+            std::memcpy(&procedure, &address, sizeof(procedure));
+            return procedure;
+        }
+
+        GetProcessMemoryInfoProc ResolveProcessMemoryInfo()
+        {
+            if (GetProcessMemoryInfoProc procedure = LoadProcessMemoryInfoProcedure(
+                    GetModuleHandleW(L"kernel32.dll"), "K32GetProcessMemoryInfo"))
+                return procedure;
+            return LoadProcessMemoryInfoProcedure(
+                LoadLibraryW(L"psapi.dll"), "GetProcessMemoryInfo");
+        }
+#endif
+
+        std::uint64_t QueryProcessMemoryBytes()
+        {
+#if defined(_WIN32)
+            PROCESS_MEMORY_COUNTERS_EX counters{};
+            static const GetProcessMemoryInfoProc getProcessMemoryInfo = ResolveProcessMemoryInfo();
+            if (getProcessMemoryInfo &&
+                getProcessMemoryInfo(
+                    GetCurrentProcess(),
+                    reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
+                    sizeof(counters)))
+                return static_cast<std::uint64_t>(counters.WorkingSetSize);
+            return 0;
+#elif defined(__linux__)
+            std::ifstream statm("/proc/self/statm");
+            std::uint64_t totalPages = 0;
+            std::uint64_t residentPages = 0;
+            if (statm >> totalPages >> residentPages)
+                return residentPages * static_cast<std::uint64_t>(sysconf(_SC_PAGESIZE));
+            return 0;
+#elif defined(__APPLE__)
+            mach_task_basic_info info{};
+            mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+            if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+                    reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
+                return static_cast<std::uint64_t>(info.resident_size);
+            return 0;
+#else
+            return 0;
+#endif
         }
 
         ImU32 LogLevelColor(const std::string& level)
@@ -151,6 +252,19 @@ namespace Singularity
             bool autoScroll = true;
         };
 
+        struct PerformanceState
+        {
+            std::vector<float> frameTimeHistory;
+            std::vector<float> renderTimeHistory;
+            float smoothedFrameTimeMs = 0.0f;
+            float smoothedRenderTimeMs = 0.0f;
+            std::uint64_t memoryBytes = 0;
+            std::uint64_t peakMemoryBytes = 0;
+            float memoryRefreshTimer = 0.0f;
+            int lastHistoryFrame = 0;
+            bool historyInitialized = false;
+        };
+
         ImGuiContext* context = nullptr;
         Window* window = nullptr;
         RenderPipeline* pipeline = nullptr;
@@ -159,6 +273,7 @@ namespace Singularity
         AssetProvider assetProvider;
         std::unordered_map<ImGuiID, ImGuiTextFilter> propertyFilters;
         LoggerState logger;
+        PerformanceState performance;
         GraphicsAPI api = GraphicsAPI::None;
         std::string layoutPath;
         SDL_Keycode toggleHotkey = SDLK_F1;
@@ -603,6 +718,171 @@ namespace Singularity
                 if (!result)
                     Utils::Logger::LogWarning("Hierarchy", result.GetError().GetMessage());
             }
+        }
+
+        ImGui::End();
+    }
+
+    void Debug::DrawPerformance()
+    {
+        if (!m_impl->initialized || !m_impl->context || !m_impl->visible)
+            return;
+        ImGui::SetCurrentContext(m_impl->context);
+
+        auto& state = m_impl->performance;
+        const RenderPipeline* pipeline =
+            m_impl->window ? m_impl->window->GetPipeline() : nullptr;
+        const RenderStatistics emptyStatistics;
+        const RenderStatistics& statistics = pipeline ? pipeline->GetStatistics() : emptyStatistics;
+
+        float frameTimeMs = statistics.frameTimeMs;
+        if (frameTimeMs <= 0.0f)
+            frameTimeMs = ImGui::GetIO().DeltaTime * 1000.0f;
+        const float renderTimeMs = statistics.renderTimeMs;
+
+        constexpr float kSmoothing = 0.15f;
+        constexpr size_t kHistorySize = 120;
+        state.smoothedFrameTimeMs = state.smoothedFrameTimeMs > 0.0f
+            ? state.smoothedFrameTimeMs + (frameTimeMs - state.smoothedFrameTimeMs) * kSmoothing
+            : frameTimeMs;
+        state.smoothedRenderTimeMs = state.smoothedRenderTimeMs > 0.0f
+            ? state.smoothedRenderTimeMs + (renderTimeMs - state.smoothedRenderTimeMs) * kSmoothing
+            : renderTimeMs;
+
+        if (!state.historyInitialized || state.lastHistoryFrame != ImGui::GetFrameCount())
+        {
+            state.historyInitialized = true;
+            state.lastHistoryFrame = ImGui::GetFrameCount();
+            state.frameTimeHistory.push_back(frameTimeMs);
+            state.renderTimeHistory.push_back(renderTimeMs);
+            if (state.frameTimeHistory.size() > kHistorySize)
+                state.frameTimeHistory.erase(state.frameTimeHistory.begin());
+            if (state.renderTimeHistory.size() > kHistorySize)
+                state.renderTimeHistory.erase(state.renderTimeHistory.begin());
+        }
+
+        state.memoryRefreshTimer -= ImGui::GetIO().DeltaTime;
+        if (state.memoryRefreshTimer <= 0.0f)
+        {
+            state.memoryBytes = QueryProcessMemoryBytes();
+            state.peakMemoryBytes = std::max(state.peakMemoryBytes, state.memoryBytes);
+            state.memoryRefreshTimer = 0.5f;
+        }
+
+        ImGui::SetNextWindowPos(ImVec2(10.0f, 10.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(360.0f, 500.0f), ImGuiCond_FirstUseEver);
+        if (!ImGui::Begin("Performance"))
+        {
+            ImGui::End();
+            return;
+        }
+
+        const float fps = state.smoothedFrameTimeMs > 0.0f
+            ? 1000.0f / state.smoothedFrameTimeMs
+            : 0.0f;
+        const ImVec4 fpsColor = fps >= 55.0f
+            ? ImVec4(0.45f, 0.85f, 0.45f, 1.0f)
+            : fps >= 30.0f
+                ? ImVec4(0.95f, 0.78f, 0.35f, 1.0f)
+                : ImVec4(0.95f, 0.38f, 0.38f, 1.0f);
+
+        ImGui::PushStyleColor(ImGuiCol_Text, fpsColor);
+        ImGui::Text("%.1f FPS", fps);
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        ImGui::TextDisabled("%.2f ms", state.smoothedFrameTimeMs);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Reset"))
+        {
+            state.frameTimeHistory.clear();
+            state.renderTimeHistory.clear();
+            state.smoothedFrameTimeMs = 0.0f;
+            state.smoothedRenderTimeMs = 0.0f;
+        }
+
+        const auto formatMs = [](float value)
+        {
+            char buffer[64];
+            std::snprintf(buffer, sizeof(buffer), "%.2f ms", value);
+            return std::string(buffer);
+        };
+
+        constexpr ImGuiTableFlags metricTableFlags = ImGuiTableFlags_BordersInnerV |
+            ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp;
+        const auto metricTable = [&](const char* id)
+        {
+            const bool open = ImGui::BeginTable(id, 2, metricTableFlags);
+            if (open)
+            {
+                ImGui::TableSetupColumn("Metric", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+            }
+            return open;
+        };
+        const auto metric = [](const char* label, const std::string& value)
+        {
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            ImGui::TextUnformatted(label);
+            ImGui::TableSetColumnIndex(1);
+            ImGui::TextUnformatted(value.c_str());
+        };
+
+        ImGui::SeparatorText("Frame");
+        if (metricTable("##performance_frame"))
+        {
+            metric("Frame time", formatMs(state.smoothedFrameTimeMs));
+            metric("Render time", formatMs(state.smoothedRenderTimeMs));
+            metric("Draw calls", FormatCount(statistics.drawCalls));
+            metric("Resolution", std::to_string(statistics.width) + " x " +
+                std::to_string(statistics.height));
+            ImGui::EndTable();
+        }
+
+        if (!state.frameTimeHistory.empty())
+        {
+            ImGui::PushStyleColor(ImGuiCol_PlotLines, fpsColor);
+            ImGui::PlotLines("##frame_time_history", state.frameTimeHistory.data(),
+                static_cast<int>(state.frameTimeHistory.size()), 0, nullptr,
+                0.0f, 33.4f, ImVec2(-FLT_MIN, 52.0f));
+            ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Frame time history (last %zu frames)",
+                    state.frameTimeHistory.size());
+
+            ImGui::PushStyleColor(ImGuiCol_PlotLines, ImVec4(0.55f, 0.7f, 0.95f, 1.0f));
+            ImGui::PlotLines("##render_time_history", state.renderTimeHistory.data(),
+                static_cast<int>(state.renderTimeHistory.size()), 0, nullptr,
+                0.0f, 33.4f, ImVec2(-FLT_MIN, 36.0f));
+            ImGui::PopStyleColor();
+        }
+
+        ImGui::SeparatorText("Resources");
+        if (metricTable("##performance_resources"))
+        {
+            metric("Meshes", FormatCount(statistics.meshes));
+            metric("Textures", FormatCount(statistics.textures));
+            metric("Shaders", FormatCount(statistics.shaders));
+            metric("Vertices", FormatCount(statistics.vertices));
+            metric("Indices", FormatCount(statistics.indices));
+            ImGui::EndTable();
+        }
+
+        ImGui::SeparatorText("Memory");
+        if (metricTable("##performance_memory"))
+        {
+            metric("Working set", state.memoryBytes > 0
+                ? FormatBytes(state.memoryBytes)
+                : std::string("unavailable"));
+            metric("Peak working set", state.peakMemoryBytes > 0
+                ? FormatBytes(state.peakMemoryBytes)
+                : std::string("unavailable"));
+
+            const int systemRamMb = SDL_GetSystemRAM();
+            metric("System RAM", systemRamMb > 0
+                ? FormatBytes(static_cast<std::uint64_t>(systemRamMb) * 1024ull * 1024ull)
+                : std::string("unavailable"));
+            ImGui::EndTable();
         }
 
         ImGui::End();
