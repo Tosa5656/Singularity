@@ -48,3 +48,6 @@
 #include "core/application.h"
 #include "core/id.h"
 #include "core/result.h"
+
+#include "audio/audio.h"
+#include "audio/audio_clip.h"

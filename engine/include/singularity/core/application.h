@@ -15,6 +15,11 @@ namespace Singularity
 {
     class SdlVideoLifetime;
 
+    namespace Audio
+    {
+        class AudioDevice;
+    }
+
     struct SINGULARITY_EXPORT Version
     {
         uint32_t major = SINGULARITY_VERSION_MAJOR;
@@ -58,6 +63,7 @@ namespace Singularity
         void Destroy();
 
         [[nodiscard]] Window* GetWindowByBackendHandle(void* backendWindow) const;
+        [[nodiscard]] Audio::AudioDevice* GetAudioDevice() const { return m_audioDevice.get(); }
     private:
         void EnsureVulkanInstance(const WindowProperties& properties);
         void RefreshScenes();
@@ -66,6 +72,7 @@ namespace Singularity
 
         ApplicationProperties m_appProperties;
         std::unique_ptr<SdlVideoLifetime> m_sdlLifetime;
+        std::unique_ptr<Audio::AudioDevice> m_audioDevice;
 #ifdef SINGULARITY_ENABLE_VULKAN
         std::unique_ptr<Vulkan::Instance> m_vulkanInstance;
 #endif

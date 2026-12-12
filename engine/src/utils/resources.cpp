@@ -1,15 +1,24 @@
 #include "singularity/utils/resources.h"
 
+#include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cstring>
 #include <fstream>
 #include <functional>
 #include <limits>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
 
+#include <dr_mp3.h>
+#include <dr_wav.h>
 #include <stb_image.h>
+#include <stb_vorbis.h>
+
+#include "singularity/audio/audio_clip.h"
+#include "singularity/utils/logger.h"
 
 namespace Singularity
 {
@@ -122,6 +131,162 @@ namespace Singularity
 
                 return contents;
             }
+
+            std::string LowercaseExtension(const std::string& filePath)
+            {
+                const size_t dot = filePath.find_last_of('.');
+                if (dot == std::string::npos || dot + 1 >= filePath.size())
+                    return {};
+
+                std::string extension = filePath.substr(dot + 1);
+                std::transform(extension.begin(), extension.end(), extension.begin(),
+                    [](unsigned char character)
+                    {
+                        return static_cast<char>(std::tolower(character));
+                    });
+                return extension;
+            }
+
+            std::size_t CheckedSampleCount(std::uint64_t frameCount, std::uint32_t channels,
+                                           const std::string& filePath)
+            {
+                if (frameCount == 0 || channels == 0)
+                    throw std::runtime_error("Audio file contains no samples: " + filePath);
+                if (frameCount > std::numeric_limits<std::size_t>::max() / channels)
+                    throw std::runtime_error("Audio file is too large: " + filePath);
+
+                return static_cast<std::size_t>(frameCount) * channels;
+            }
+
+            std::shared_ptr<Audio::AudioClip> DecodeAudioFile(const std::string& filePath,
+                                                              const std::string& extension)
+            {
+                auto clip = std::make_shared<Audio::AudioClip>();
+
+                if (extension == "wav")
+                {
+                    drwav wav{};
+                    if (!drwav_init_file(&wav, filePath.c_str(), nullptr))
+                        throw std::runtime_error("Failed to open audio file: " + filePath);
+
+                    try
+                    {
+                        clip->sampleRate = wav.sampleRate;
+                        clip->channels = wav.channels;
+                        clip->samples.resize(
+                            CheckedSampleCount(wav.totalPCMFrameCount, wav.channels, filePath));
+                        const drwav_uint64 framesRead = drwav_read_pcm_frames_s16(
+                            &wav, wav.totalPCMFrameCount, clip->samples.data());
+                        clip->samples.resize(
+                            CheckedSampleCount(framesRead, wav.channels, filePath));
+                    }
+                    catch (...)
+                    {
+                        drwav_uninit(&wav);
+                        throw;
+                    }
+
+                    drwav_uninit(&wav);
+                }
+                else if (extension == "mp3")
+                {
+                    drmp3 mp3{};
+                    if (!drmp3_init_file(&mp3, filePath.c_str(), nullptr))
+                        throw std::runtime_error("Failed to open audio file: " + filePath);
+
+                    try
+                    {
+                        clip->sampleRate = mp3.sampleRate;
+                        clip->channels = mp3.channels;
+                        const drmp3_uint64 frameCount = drmp3_get_pcm_frame_count(&mp3);
+                        clip->samples.resize(
+                            CheckedSampleCount(frameCount, mp3.channels, filePath));
+                        const drmp3_uint64 framesRead = drmp3_read_pcm_frames_s16(
+                            &mp3, frameCount, clip->samples.data());
+                        clip->samples.resize(
+                            CheckedSampleCount(framesRead, mp3.channels, filePath));
+                    }
+                    catch (...)
+                    {
+                        drmp3_uninit(&mp3);
+                        throw;
+                    }
+
+                    drmp3_uninit(&mp3);
+                }
+                else if (extension == "ogg")
+                {
+                    int error = 0;
+                    stb_vorbis* vorbis = stb_vorbis_open_filename(filePath.c_str(), &error, nullptr);
+                    if (!vorbis)
+                        throw std::runtime_error("Failed to open audio file: " + filePath);
+                    if (error != VORBIS__no_error)
+                    {
+                        stb_vorbis_close(vorbis);
+                        throw std::runtime_error("Failed to open audio file: " + filePath);
+                    }
+
+                    try
+                    {
+                        const stb_vorbis_info info = stb_vorbis_get_info(vorbis);
+                        const unsigned int frameCount =
+                            stb_vorbis_stream_length_in_samples(vorbis);
+                        const std::size_t sampleCount =
+                            CheckedSampleCount(frameCount, info.channels, filePath);
+                        if (sampleCount > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+                            throw std::runtime_error("Audio file is too large: " + filePath);
+
+                        clip->sampleRate = info.sample_rate;
+                        clip->channels = info.channels;
+                        clip->samples.resize(sampleCount);
+                        const int framesRead = stb_vorbis_get_samples_short_interleaved(
+                            vorbis, info.channels, clip->samples.data(),
+                            static_cast<int>(sampleCount));
+                        if (framesRead < 0)
+                            throw std::runtime_error("Failed to decode audio file: " + filePath);
+                        clip->samples.resize(
+                            CheckedSampleCount(framesRead, info.channels, filePath));
+                    }
+                    catch (...)
+                    {
+                        stb_vorbis_close(vorbis);
+                        throw;
+                    }
+
+                    stb_vorbis_close(vorbis);
+                }
+                else
+                {
+                    throw std::runtime_error(
+                        "Unsupported audio format '" + extension + "': " + filePath);
+                }
+
+                clip->assetId = HashAssetPath(filePath);
+                clip->sourcePath = filePath;
+                if (!clip->IsValid())
+                    throw std::runtime_error("Audio file contains no samples: " + filePath);
+
+                std::ostringstream message;
+                message << "Loaded audio clip \"" << filePath << "\" ("
+                        << clip->sampleRate << " Hz, " << clip->channels
+                        << " channel(s), " << clip->GetDuration() << " s, "
+                        << clip->GetFrameCount() << " frames)";
+                Utils::Logger::LogInfo("Audio", message.str());
+
+                return clip;
+            }
+
+            std::mutex& AudioClipMutex()
+            {
+                static std::mutex mutex;
+                return mutex;
+            }
+
+            std::unordered_map<AssetId, std::shared_ptr<const Audio::AudioClip>>& AudioClipCache()
+            {
+                static std::unordered_map<AssetId, std::shared_ptr<const Audio::AudioClip>> cache;
+                return cache;
+            }
         }
 
         ShaderPackReader ResourceManager::LoadShaderPack(const std::string& filePath)
@@ -131,6 +296,104 @@ namespace Singularity
                 throw std::runtime_error("Failed to load shader pack: " + filePath);
 
             return reader;
+        }
+
+        std::shared_ptr<const Audio::AudioClip> ResourceManager::LoadAudioClip(
+            const std::string& filePath)
+        {
+            if (filePath.empty())
+            {
+                Utils::Logger::LogError("Audio", "Cannot load an audio clip from an empty file path", Utils::LoggerErrorType::NonCritical);
+                throw std::runtime_error("Cannot load an audio clip from an empty file path");
+            }
+
+            const AssetId assetId = HashAssetPath(filePath);
+            if (assetId == kInvalidAssetId)
+            {
+                Utils::Logger::LogError("Audio", "Cannot load an audio clip from an invalid file path", Utils::LoggerErrorType::NonCritical);
+                throw std::runtime_error("Cannot load an audio clip from an invalid file path");
+            }
+
+            std::lock_guard lock(AudioClipMutex());
+            auto& cache = AudioClipCache();
+            if (const auto existing = cache.find(assetId); existing != cache.end())
+                return existing->second;
+
+            std::shared_ptr<Audio::AudioClip> clip;
+            try
+            {
+                clip = DecodeAudioFile(filePath, LowercaseExtension(filePath));
+            }
+            catch (const std::exception& error)
+            {
+                Utils::Logger::LogError("Audio", error.what(), Utils::LoggerErrorType::NonCritical);
+                throw;
+            }
+
+            cache.emplace(assetId, clip);
+            return clip;
+        }
+
+        std::shared_ptr<const Audio::AudioClip> ResourceManager::FindAudioClip(AssetId assetId)
+        {
+            if (assetId == kInvalidAssetId)
+                return nullptr;
+
+            std::lock_guard lock(AudioClipMutex());
+            const auto& cache = AudioClipCache();
+            const auto it = cache.find(assetId);
+            return it == cache.end() ? nullptr : it->second;
+        }
+
+        std::vector<std::shared_ptr<const Audio::AudioClip>> ResourceManager::GetAudioClips()
+        {
+            std::lock_guard lock(AudioClipMutex());
+            std::vector<std::shared_ptr<const Audio::AudioClip>> clips;
+            clips.reserve(AudioClipCache().size());
+            for (const auto& [assetId, clip] : AudioClipCache())
+            {
+                if (clip)
+                    clips.push_back(clip);
+            }
+
+            std::sort(clips.begin(), clips.end(),
+                [](const std::shared_ptr<const Audio::AudioClip>& left,
+                   const std::shared_ptr<const Audio::AudioClip>& right)
+                {
+                    return left->sourcePath < right->sourcePath;
+                });
+            return clips;
+        }
+
+        bool ResourceManager::ReloadAudioClip(const std::string& filePath)
+        {
+            if (filePath.empty())
+            {
+                Utils::Logger::LogError("Audio", "Cannot reload an audio clip from an empty file path", Utils::LoggerErrorType::NonCritical);
+                return false;
+            }
+
+            try
+            {
+                auto clip = DecodeAudioFile(filePath, LowercaseExtension(filePath));
+                std::lock_guard lock(AudioClipMutex());
+                AudioClipCache()[clip->assetId] = clip;
+                Utils::Logger::LogInfo("Audio", "Reloaded audio clip \"" + filePath + "\"");
+                return true;
+            }
+            catch (const std::exception& error)
+            {
+                Utils::Logger::LogError("Audio", error.what(), Utils::LoggerErrorType::NonCritical);
+                return false;
+            }
+        }
+
+        void ResourceManager::ClearAudioClipCache()
+        {
+            std::lock_guard lock(AudioClipMutex());
+            const std::size_t count = AudioClipCache().size();
+            AudioClipCache().clear();
+            Utils::Logger::LogInfo("Audio", "Cleared " + std::to_string(count) + " cached audio clip(s)");
         }
 
         ShaderPackWriter ResourceManager::CreateShaderPack(const std::vector<ShaderPackSource>& sources)

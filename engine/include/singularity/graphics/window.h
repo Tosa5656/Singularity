@@ -16,6 +16,7 @@
 
 #include "SDL3/SDL_events.h"
 #include "singularity/utils/logger.h"
+#include "singularity/core/result.h"
 #include "../core/sdl_video_lifetime.h"
 #include "../core/window_event_utils.h"
 
@@ -51,6 +52,12 @@ namespace Singularity
 #ifdef SINGULARITY_ENABLE_DEBUG
     class Debug;
 #endif
+
+    namespace Audio
+    {
+        class AudioDevice;
+        class AudioContext;
+    }
 
     class SINGULARITY_EXPORT Window
     {
@@ -91,6 +98,8 @@ namespace Singularity
         [[nodiscard]] const Input::InputManager* GetInputManager() const { return &m_input; }
 
         [[nodiscard]] RenderPipeline* GetPipeline() const { return m_pipeline.get(); }
+        [[nodiscard]] Result<void> InitAudio(Audio::AudioDevice& device);
+        [[nodiscard]] Audio::AudioContext* GetAudioContext() const { return m_audioContext.get(); }
 #ifdef SINGULARITY_ENABLE_DEBUG
         void SetDebug(Debug* debug) { m_debug = debug; }
         [[nodiscard]] Debug* GetDebug() const { return m_debug; }
@@ -113,6 +122,7 @@ namespace Singularity
         ApplicationProperties* m_applicationProperties = nullptr;
         void* m_backendContext = nullptr;
         std::unique_ptr<RenderPipeline> m_pipeline;
+        std::unique_ptr<Audio::AudioContext> m_audioContext;
 #ifdef SINGULARITY_ENABLE_DEBUG
         Debug* m_debug = nullptr;
 #endif

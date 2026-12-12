@@ -1,4 +1,5 @@
 #include "singularity/core/application.h"
+#include "singularity/audio/audio.h"
 #include "singularity/scene/scene.h"
 #include "singularity/core/sdl_video_lifetime.h"
 #include "singularity/core/window_event_utils.h"
@@ -27,6 +28,9 @@ namespace Singularity
     {
         m_isRunning = true;
         Utils::Logger::Setup(loggerSetupInfo);
+
+        m_audioDevice = std::make_unique<Audio::AudioDevice>();
+        (void)m_audioDevice->Init();
     }
 
     Application::~Application()
@@ -61,6 +65,10 @@ namespace Singularity
         void* backendContext = nullptr;
 #endif
         Window* window = new Window(properties, &m_appProperties, backendContext);
+
+        if (m_audioDevice && m_audioDevice->IsValid())
+            (void)window->InitAudio(*m_audioDevice);
+
         SDL_WindowID id = SDL_GetWindowID(static_cast<SDL_Window*>(window->GetBackendHandle()));
         s_windows[id] = window;
         m_isRunning = true;
@@ -237,6 +245,8 @@ namespace Singularity
     {
         while (!s_windows.empty())
             DestroyWindow(s_windows.begin()->second);
+
+        m_audioDevice.reset();
 
 #ifdef SINGULARITY_ENABLE_VULKAN
         m_vulkanInstance.reset();

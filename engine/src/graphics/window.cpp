@@ -7,6 +7,7 @@
 
 #include "singularity/core/sdl_video_lifetime.h"
 #include "singularity/core/window_event_utils.h"
+#include "singularity/audio/audio.h"
 #ifdef SINGULARITY_ENABLE_DEBUG
 #include "singularity/debug/debug.h"
 #endif
@@ -130,6 +131,8 @@ namespace Singularity
         if (m_pipeline)
             m_pipeline->Destroy();
 
+        m_audioContext.reset();
+
         if (m_impl && m_impl->handle)
         {
             SDL_DestroyWindow(m_impl->handle);
@@ -147,6 +150,7 @@ namespace Singularity
           m_applicationProperties(other.m_applicationProperties),
           m_backendContext(other.m_backendContext),
           m_pipeline(std::move(other.m_pipeline)),
+          m_audioContext(std::move(other.m_audioContext)),
 #ifdef SINGULARITY_ENABLE_DEBUG
           m_debug(other.m_debug),
 #endif
@@ -181,6 +185,8 @@ namespace Singularity
             m_pipeline.reset();
         }
 
+        m_audioContext.reset();
+
         if (m_impl && m_impl->handle)
         {
             SDL_DestroyWindow(m_impl->handle);
@@ -199,6 +205,7 @@ namespace Singularity
         m_applicationProperties = other.m_applicationProperties;
         m_backendContext = other.m_backendContext;
         m_pipeline = std::move(other.m_pipeline);
+        m_audioContext = std::move(other.m_audioContext);
 #ifdef SINGULARITY_ENABLE_DEBUG
         m_debug = other.m_debug;
 #endif
@@ -271,8 +278,24 @@ namespace Singularity
             m_input.Update();
     }
 
+    Result<void> Window::InitAudio(Audio::AudioDevice& device)
+    {
+        if (m_audioContext)
+            return Result<void>();
+
+        auto context = std::make_unique<Audio::AudioContext>();
+        if (const Result<void> result = context->Init(device); !result)
+            return result;
+
+        m_audioContext = std::move(context);
+        return Result<void>();
+    }
+
     void Window::Render()
     {
+        if (m_audioContext)
+            (void)m_audioContext->MakeContextCurrent();
+
         if (m_pipeline)
             m_pipeline->Draw();
     }

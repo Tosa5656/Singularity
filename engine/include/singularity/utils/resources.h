@@ -3,14 +3,25 @@
 #include <singularitylib_export.h>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include <singularity/core/id.h>
+
 #include "singularity/graphics/shader_reference.h"
 #include "singularity/graphics/texture.h"
 #include "singularity/graphics/vertices.h"
+
+namespace Singularity
+{
+    namespace Audio
+    {
+        struct AudioClip;
+    }
+}
 
 #define SINGULARITY_SHADER_PACK_MAGIC 0x46504853
 #define SINGULARITY_SHADER_PACK_VERSION 1
@@ -124,6 +135,11 @@ namespace Singularity
                 int desiredChannels = 4,
                 bool flipVertically = true);
             [[nodiscard]] static ShaderPackReader LoadShaderPack(const std::string& filePath);
+            [[nodiscard]] static std::shared_ptr<const Audio::AudioClip> LoadAudioClip(const std::string& filePath);
+            [[nodiscard]] static std::shared_ptr<const Audio::AudioClip> FindAudioClip(AssetId assetId);
+            [[nodiscard]] static std::vector<std::shared_ptr<const Audio::AudioClip>> GetAudioClips();
+            [[nodiscard]] static bool ReloadAudioClip(const std::string& filePath);
+            static void ClearAudioClipCache();
 
             [[nodiscard]] static ShaderPackWriter CreateShaderPack(
                 const std::vector<ShaderPackSource>& sources);
