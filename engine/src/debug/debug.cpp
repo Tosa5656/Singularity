@@ -51,9 +51,11 @@
 #include "singularity/components/component.h"
 #include "singularity/components/mesh.h"
 #include "singularity/components/material.h"
+#include "singularity/audio/audio_clip.h"
 #include "singularity/scene/scene.h"
 #include "singularity/reflection/registration.h"
 #include "singularity/utils/logger.h"
+#include "singularity/utils/resources.h"
 
 namespace Singularity
 {
@@ -392,6 +394,7 @@ namespace Singularity
             std::string selectedTexture;
             std::uint64_t selectedShader = 0;
             bool shaderSelected = false;
+            AssetId selectedAudioClip = kInvalidAssetId;
         };
 
         struct FileStamp
@@ -410,6 +413,7 @@ namespace Singularity
             float timer = 0.0f;
             std::unordered_map<std::string, FileStamp> meshFiles;
             std::unordered_map<std::string, FileStamp> textureFiles;
+            std::unordered_map<std::string, FileStamp> audioFiles;
             FileStamp shaderPack;
             std::string lastEvent;
             std::uint64_t reloadCount = 0;
@@ -1060,6 +1064,7 @@ namespace Singularity
         auto& state = m_impl->resources;
         const std::vector<Components::Mesh*> meshes = Components::Mesh::GetAll();
         const std::vector<Components::Material*> materials = Components::Material::GetAll();
+        const std::vector<std::shared_ptr<const Audio::AudioClip>> audioClips = Utils::ResourceManager::GetAudioClips();
 
         struct TextureEntry
         {
@@ -1189,6 +1194,34 @@ namespace Singularity
                         ++it;
                 }
 
+                std::unordered_set<std::string> seenAudioClips;
+                for (const std::shared_ptr<const Audio::AudioClip>& clip : audioClips)
+                {
+                    if (!clip)
+                        continue;
+
+                    const std::string& path = clip->sourcePath;
+                    seenAudioClips.insert(path);
+                    bool changed = false;
+                    if (!RefreshFileStamp(path, hotReload.audioFiles[path], changed))
+                        continue;
+                    if (!forceReload && !changed)
+                        continue;
+                    if (!Utils::ResourceManager::ReloadAudioClip(path))
+                        continue;
+
+                    ++hotReload.reloadCount;
+                    hotReload.lastEvent = "Audio clip " + path;
+                }
+
+                for (auto it = hotReload.audioFiles.begin(); it != hotReload.audioFiles.end();)
+                {
+                    if (seenAudioClips.find(it->first) == seenAudioClips.end())
+                        it = hotReload.audioFiles.erase(it);
+                    else
+                        ++it;
+                }
+
                 bool shaderChanged = false;
                 const char* shaderPackPath = "shaders/shaders.spk";
                 if (RefreshFileStamp(shaderPackPath, hotReload.shaderPack, shaderChanged) &&
@@ -1223,8 +1256,8 @@ namespace Singularity
         if (ImGui::Button("Clear"))
             state.search[0] = '\0';
         ImGui::SameLine();
-        ImGui::TextDisabled("%zu meshes | %zu materials | %zu textures | %zu shader variants",
-            meshes.size(), materials.size(), textures.size(), shaders.size());
+        ImGui::TextDisabled("%zu meshes | %zu materials | %zu textures | %zu shader variants | %zu audio clips",
+            meshes.size(), materials.size(), textures.size(), shaders.size(), audioClips.size());
 
         ImGui::Checkbox("Hot reload", &hotReload.enabled);
         ImGui::SameLine();
@@ -1722,6 +1755,127 @@ namespace Singularity
                     ImGui::Text("Variant: 0x%08X   Materials: %s",
                         selected->variant, FormatCount(selected->materialCount).c_str());
                     ImGui::Text("Pack: %p", static_cast<const void*>(selected->pack));
+                }
+
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem(("Audio (" + std::to_string(audioClips.size()) + ")").c_str()))
+            {
+                std::vector<std::shared_ptr<const Audio::AudioClip>> visibleClips;
+                visibleClips.reserve(audioClips.size());
+                for (const std::shared_ptr<const Audio::AudioClip>& clip : audioClips)
+                {
+                    if (!clip)
+                        continue;
+                    if (matches(clip->sourcePath + " " + FormatAssetId(clip->assetId)))
+                        visibleClips.push_back(clip);
+                }
+
+                if (ImGui::BeginTable("##resources_audio", 6, tableFlags,
+                        ImVec2(0.0f, tableHeight())))
+                {
+                    ImGui::TableSetupScrollFreeze(0, 1);
+                    ImGui::TableSetupColumn("Path", ImGuiTableColumnFlags_WidthStretch |
+                        ImGuiTableColumnFlags_DefaultSort | ImGuiTableColumnFlags_PreferSortAscending, 2.0f);
+                    ImGui::TableSetupColumn("Asset", ImGuiTableColumnFlags_WidthFixed, 190.0f);
+                    ImGui::TableSetupColumn("Rate", ImGuiTableColumnFlags_WidthFixed, 80.0f);
+                    ImGui::TableSetupColumn("Channels", ImGuiTableColumnFlags_WidthFixed, 75.0f);
+                    ImGui::TableSetupColumn("Duration", ImGuiTableColumnFlags_WidthFixed, 90.0f);
+                    ImGui::TableSetupColumn("PCM", ImGuiTableColumnFlags_WidthFixed, 90.0f);
+                    ImGui::TableHeadersRow();
+
+                    ApplyTableSort(ImGui::TableGetSortSpecs(), visibleClips,
+                        [](const std::shared_ptr<const Audio::AudioClip>& left,
+                           const std::shared_ptr<const Audio::AudioClip>& right, int column)
+                        {
+                            switch (column)
+                            {
+                            case 0: return left->sourcePath.compare(right->sourcePath);
+                            case 1: return CompareValues(left->assetId, right->assetId);
+                            case 2: return CompareValues(left->sampleRate, right->sampleRate);
+                            case 3: return CompareValues(left->channels, right->channels);
+                            case 4: return CompareValues(left->GetDuration(), right->GetDuration());
+                            default: return CompareValues(left->GetPcmByteSize(), right->GetPcmByteSize());
+                            }
+                        });
+
+                    ImGuiListClipper clipper;
+                    clipper.Begin(static_cast<int>(visibleClips.size()));
+                    while (clipper.Step())
+                    {
+                        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                        {
+                            const std::shared_ptr<const Audio::AudioClip>& clip =
+                                visibleClips[static_cast<std::size_t>(row)];
+                            ImGui::PushID(clip->sourcePath.c_str());
+                            ImGui::TableNextRow();
+
+                            ImGui::TableSetColumnIndex(0);
+                            if (ImGui::Selectable(clip->sourcePath.c_str(),
+                                    state.selectedAudioClip == clip->assetId,
+                                    ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick))
+                                state.selectedAudioClip = clip->assetId;
+                            ImGui::TableSetColumnIndex(1);
+                            ImGui::TextUnformatted(FormatAssetId(clip->assetId).c_str());
+                            ImGui::TableSetColumnIndex(2);
+                            ImGui::Text("%u Hz", clip->sampleRate);
+                            ImGui::TableSetColumnIndex(3);
+                            ImGui::TextUnformatted(FormatCount(clip->channels).c_str());
+                            ImGui::TableSetColumnIndex(4);
+                            ImGui::TextUnformatted(FormatFloatValue(clip->GetDuration(), 2).c_str());
+                            ImGui::TableSetColumnIndex(5);
+                            ImGui::TextUnformatted(FormatBytes(clip->GetPcmByteSize()).c_str());
+                            ImGui::PopID();
+                        }
+                    }
+
+                    if (visibleClips.empty())
+                    {
+                        ImGui::TableNextRow();
+                        ImGui::TableSetColumnIndex(0);
+                        ImGui::TextDisabled("No audio clips match the current search.");
+                    }
+
+                    ImGui::EndTable();
+                }
+
+                drawDetailsSeparator();
+                const auto selected = std::find_if(audioClips.begin(), audioClips.end(),
+                    [&state](const std::shared_ptr<const Audio::AudioClip>& clip)
+                    {
+                        return clip && clip->assetId == state.selectedAudioClip;
+                    });
+                if (selected == audioClips.end())
+                {
+                    ImGui::TextDisabled("Select an audio clip to inspect it.");
+                }
+                else
+                {
+                    const Audio::AudioClip& clip = **selected;
+                    std::error_code error;
+                    const bool exists = std::filesystem::exists(clip.sourcePath, error);
+                    if (ImGui::SmallButton("Reload"))
+                    {
+                        if (Utils::ResourceManager::ReloadAudioClip(clip.sourcePath))
+                        {
+                            ++hotReload.reloadCount;
+                            hotReload.lastEvent = "Audio clip " + clip.sourcePath;
+                        }
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Copy path"))
+                        ImGui::SetClipboardText(clip.sourcePath.c_str());
+                    ImGui::SameLine();
+                    ImGui::Text("Disk: %s", exists ? "found" : "missing");
+                    ImGui::TextWrapped("Path: %s", clip.sourcePath.c_str());
+                    ImGui::Text("Asset: %s", FormatAssetId(clip.assetId).c_str());
+                    ImGui::Text("Format: %u Hz, %u channel(s), %s frames",
+                        clip.sampleRate, clip.channels,
+                        FormatCount(clip.GetFrameCount()).c_str());
+                    ImGui::Text("Duration: %s s   PCM: %s",
+                        FormatFloatValue(clip.GetDuration(), 3).c_str(),
+                        FormatBytes(clip.GetPcmByteSize()).c_str());
                 }
 
                 ImGui::EndTabItem();
