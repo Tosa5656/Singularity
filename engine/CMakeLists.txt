@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SingularityLib VERSION 0.5.0 LANGUAGES C CXX)
+project(SingularityLib VERSION 0.5.1 LANGUAGES C CXX)
 
 configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/include/singularity_info.h.in"
@@ -33,7 +33,8 @@ set(LIBRARY_SOURCES src/graphics/window.cpp
         src/core/engine_loop.cpp
         src/core/application.cpp
         src/core/id.cpp
-        src/reflection/type_registry.cpp)
+        src/reflection/type_registry.cpp
+        src/audio/audio.cpp)
 set(LIBRARY_OPENGL_SOURCES src/graphics/opengl/opengl.cpp
         src/graphics/opengl/shaders.cpp
         src/graphics/opengl/buffer.cpp
@@ -61,7 +62,7 @@ set(LIBRARY_VULKAN_SOURCES src/graphics/vulkan/vertices.cpp
 
 include(GenerateExportHeader)
 
-add_library(SingularityLib SHARED ${LIBRARY_SOURCES} src/stb_image.cpp)
+add_library(SingularityLib SHARED ${LIBRARY_SOURCES} src/stb_image.cpp src/stb_vorbis_impl.c src/dr_mp3.cpp src/dr_wav.cpp)
 singularity_enable_warnings(SingularityLib)
 
 if(SINGULARITY_ENABLE_DEBUG)
@@ -153,6 +154,19 @@ target_include_directories(imgui PUBLIC
 
 target_link_libraries(imgui PUBLIC SDL3::SDL3)
 
+set(ALSOFT_UTILS OFF CACHE BOOL "" FORCE)
+set(ALSOFT_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(ALSOFT_TESTS OFF CACHE BOOL "" FORCE)
+set(ALSOFT_INSTALL OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(
+        OpenAL
+        GIT_REPOSITORY https://github.com/kcat/openal-soft
+        GIT_TAG master
+        GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(OpenAL)
+
 if(SINGULARITY_ENABLE_OPENGL)
     message("OpenGL enabled to compile")
     target_compile_definitions(SingularityLib PUBLIC SINGULARITY_ENABLE_OPENGL)
@@ -206,4 +220,4 @@ else()
     message("Vulkan disabled to compile")
 endif()
 
-target_link_libraries(SingularityLib PUBLIC SDL3::SDL3 glm::glm nlohmann_json::nlohmann_json imgui)
+target_link_libraries(SingularityLib PUBLIC SDL3::SDL3 glm::glm nlohmann_json::nlohmann_json imgui OpenAL::OpenAL)
