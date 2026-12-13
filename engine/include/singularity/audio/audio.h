@@ -1,6 +1,10 @@
 #pragma once
 
+#include <cstdint>
+#include <unordered_map>
+
 #include <singularitylib_export.h>
+#include "singularity/core/id.h"
 #include "singularity/core/result.h"
 #include <AL/al.h>
 #include <AL/alc.h>
@@ -9,6 +13,8 @@ namespace Singularity
 {
     namespace Audio
     {
+        struct AudioClip;
+
         class SINGULARITY_EXPORT AudioDevice
         {
         public:
@@ -47,8 +53,26 @@ namespace Singularity
             [[nodiscard]] bool IsContextCurrent() const;
             [[nodiscard]] bool IsValid() const { return m_context != nullptr; }
             [[nodiscard]] ALCcontext* GetContext() const { return m_context; }
+            [[nodiscard]] std::uint32_t GetId() const { return m_id; }
+
+            [[nodiscard]] static AudioContext* GetPrimary();
+            [[nodiscard]] static AudioContext* FindById(std::uint32_t id);
+
+            [[nodiscard]] ALuint AcquireBuffer(const AudioClip& clip);
+            void SetListener(const ALfloat position[3], const ALfloat forward[3],
+                             const ALfloat up[3]);
         private:
+            struct BufferEntry
+            {
+                const AudioClip* clip = nullptr;
+                ALuint buffer = 0;
+            };
+
+            void ClearBuffers();
+
             ALCcontext* m_context = nullptr;
+            std::uint32_t m_id = 0;
+            std::unordered_map<AssetId, BufferEntry> m_buffers;
         };
     }
 }

@@ -13,6 +13,7 @@
 
 #include <app.h>
 #include <rotator.h>
+#include <audio_mover.h>
 #include <target_resizer.h>
 
 using namespace Singularity;
@@ -26,6 +27,18 @@ SINGULARITY_REGISTER_COMPONENT(Rotator, Singularity::Components::Component, Sing
 
     SINGULARITY_PROPERTY(Rotator, m_degreesPerSecond, "degreesPerSecond", Float,
         DisplayName("Degrees Per Second"));
+}
+
+SINGULARITY_REGISTER_COMPONENT(AudioMover, Singularity::Components::Component, Singularity::Reflection::TypeFlags::None)
+{
+    using namespace Singularity::Reflection;
+
+    SINGULARITY_PROPERTY(AudioMover, m_speed, "speed", Float,
+        DisplayName("Speed"), Range(0.05, 5.0, 0.05));
+    SINGULARITY_PROPERTY(AudioMover, m_nearZ, "nearZ", Float,
+        DisplayName("Near Z"), Range(0.0, 20.0, 0.1));
+    SINGULARITY_PROPERTY(AudioMover, m_farZ, "farZ", Float,
+        DisplayName("Far Z"), Range(0.0, 20.0, 0.1));
 }
 
 #ifdef SINGULARITY_ENABLE_DEBUG
@@ -331,6 +344,57 @@ static int RunApplication()
         cubeMesh && planeMesh &&
         groundRenderer->GetMesh() == planeMesh &&
         groundMaterial->GetTexturePath().empty();
+
+    if (cameraObject && !cameraObject->GetComponent<AudioListener>())
+        cameraObject->AddComponent<AudioListener>();
+
+    if (cubeMesh)
+    {
+        GameObject* audioCube = scene.GetGameObject("Audio Cube");
+        if (!audioCube)
+        {
+            audioCube = scene.CreateGameObject("Audio Cube", scene.GetGameObject("Geometry"));
+            audioCube->GetTransform()->SetLocalPosition(glm::vec3(0.0f, 1.5f, 3.0f));
+        }
+
+        if (!audioCube->GetComponent<MeshRenderer>())
+        {
+            MeshRenderer* renderer = audioCube->AddComponent<MeshRenderer>();
+            renderer->SetMesh(cubeMesh);
+
+            Material* material = audioCube->AddComponent<Material>();
+            material->SetColor(glm::vec4(1.0f, 0.55f, 0.15f, 1.0f));
+            material->SetTexturePath("assets/texture.png");
+            material->SetAmbient(glm::vec3(0.9f));
+            material->SetSpecular(glm::vec3(0.7f));
+            material->SetShininess(64.0f);
+        }
+
+        if (!audioCube->GetComponent<AudioMover>())
+            audioCube->AddComponent<AudioMover>(0.7f, 1.5f, 5.5f);
+
+        if (!audioCube->GetComponent<Rotator>())
+            audioCube->AddComponent<Rotator>(18.0f);
+
+        if (!audioCube->GetComponent<AudioSource>())
+        {
+            AudioSource* source = audioCube->AddComponent<AudioSource>();
+            source->SetClipPath("assets/test.wav");
+            source->SetLoop(true);
+            source->SetPlayOnAwake(true);
+            source->SetSpatial(true);
+            source->SetGain(0.8f);
+            source->SetMinDistance(1.0f);
+            source->SetMaxDistance(12.0f);
+            source->SetRolloffFactor(1.0f);
+        }
+
+        Utils::Logger::LogInfo("Example", "audio demo: Audio Cube plays assets/test.wav while moving toward and away from Camera");
+    }
+    else
+    {
+        Utils::Logger::LogWarning("Example", "audio demo skipped: assets/cube.obj is not loaded");
+    }
 
     Utils::Logger::LogInfo("Serialization",
         std::string("scene.scene ") + (loadedFromFile ? "loaded" : "created") +

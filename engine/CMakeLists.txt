@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(SingularityLib VERSION 0.5.3 LANGUAGES C CXX)
+project(SingularityLib VERSION 0.5.4 LANGUAGES C CXX)
 
 configure_file(
         "${CMAKE_CURRENT_SOURCE_DIR}/include/singularity_info.h.in"
@@ -24,6 +24,8 @@ set(LIBRARY_SOURCES src/graphics/window.cpp
         src/components/material.cpp
         src/components/mesh.cpp
         src/components/meshrenderer.cpp
+        src/components/audiosource.cpp
+        src/components/audiolistener.cpp
         src/utils/input.cpp
         src/utils/resources.cpp
         src/utils/logger.cpp
@@ -222,3 +224,39 @@ else()
 endif()
 
 target_link_libraries(SingularityLib PUBLIC SDL3::SDL3 glm::glm nlohmann_json::nlohmann_json imgui OpenAL::OpenAL)
+
+set(SINGULARITY_AUDIO_CONFIG_TARGET Singularity_copy_audio_config)
+
+add_custom_target(${SINGULARITY_AUDIO_CONFIG_TARGET} ALL
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/config/alsoft.conf"
+            "${CMAKE_SOURCE_DIR}/bin/alsoft.conf"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/config/alsoft.conf"
+            "${CMAKE_SOURCE_DIR}/bin/alsoft.ini"
+        COMMENT "Copying OpenAL Soft configuration to bin"
+        VERBATIM
+)
+
+add_dependencies(SingularityLib ${SINGULARITY_AUDIO_CONFIG_TARGET})
+
+if(MINGW)
+    get_filename_component(SINGULARITY_MINGW_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
+
+    set(SINGULARITY_RUNTIME_DLLS)
+    foreach(runtime_dll libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll)
+        if(EXISTS "${SINGULARITY_MINGW_BIN_DIR}/${runtime_dll}")
+            list(APPEND SINGULARITY_RUNTIME_DLLS "${SINGULARITY_MINGW_BIN_DIR}/${runtime_dll}")
+        endif()
+    endforeach()
+
+    if(SINGULARITY_RUNTIME_DLLS)
+        add_custom_target(Singularity_copy_runtime ALL
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    ${SINGULARITY_RUNTIME_DLLS}
+                    "${CMAKE_SOURCE_DIR}/bin"
+                COMMENT "Copying MinGW runtime DLLs to bin"
+                VERBATIM
+        )
+    endif()
+endif()

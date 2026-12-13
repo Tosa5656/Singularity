@@ -26,6 +26,8 @@
 #include "components/material.h"
 #include "components/mesh.h"
 #include "components/meshrenderer.h"
+#include "components/audiosource.h"
+#include "components/audiolistener.h"
 
 #include "reflection/type_id.h"
 #include "reflection/property.h"
